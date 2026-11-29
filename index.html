@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ElektroSchakel Simulator — ROC van Amsterdam (NEN 1010)</title>
+  <meta name="description" content="Interactieve NEN 1010 ElektroSchakel Simulator van het ROC van Amsterdam voor MBO-studenten Elektrotechniek: leer enkelvoudige schakeling en wisselschakeling (hotelschakeling) aansluiten." />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+          },
+          colors: {
+            roc: {
+              red: '#ED1A3B',
+              redHover: '#c8102e',
+              dark: '#1B1918',
+              bg: '#F4F5F7',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --roc-red: #ED1A3B;
+      --roc-red-hover: #c8102e;
+      --roc-dark: #1B1918;
+      --roc-bg: #F4F5F7;
+      --wire-brown: #8B4513;
+      --wire-blue: #2563eb;
+      --wire-black: #1B1918;
+    }
+
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--roc-bg);
+      color: var(--roc-dark);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Kortsluiting shake-animatie */
+    @keyframes boardShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      12% { transform: translate3d(-8px, -2px, 0) rotate(-0.35deg); }
+      25% { transform: translate3d(8px, 2px, 0) rotate(0.35deg); }
+      37% { transform: translate3d(-7px, 2px, 0) rotate(-0.25deg); }
+      50% { transform: translate3d(7px, -2px, 0) rotate(0.25deg); }
+      65% { transform: translate3d(-4px, 1px, 0); }
+      80% { transform: translate3d(4px, -1px, 0); }
+    }
+
+    .animate-shake {
+      animation: boardShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    /* Terminal pulse when selected as wire start */
+    @keyframes terminalPulse {
+      0% { transform: scale(1); opacity: 0.9; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+
+    .terminal-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: terminalPulse 1.25s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    }
+
+    /* Wire hover delete affordance */
+    .wire-group {
+      cursor: pointer;
+    }
+    .wire-group .wire-hover-halo {
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+    .wire-group:hover .wire-hover-halo {
+      opacity: 0.42;
+    }
+    .wire-group:hover .wire-main {
+      filter: brightness(1.08);
+    }
+
+    /* Terminal hover */
+    .terminal-group {
+      cursor: crosshair;
+    }
+    .terminal-group .terminal-ring {
+      transition: transform 0.14s ease, stroke-width 0.14s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .terminal-group:hover .terminal-ring {
+      transform: scale(1.18);
+    }
+
+    /* Switch body interactive cursor */
+    .switch-interactive {
+      cursor: pointer;
+    }
+    .switch-interactive:hover .switch-housing-border {
+      stroke: #ED1A3B;
+      stroke-width: 2;
+    }
+
+    /* Lamp glow transition */
+    .lamp-glow-layer {
+      transition: opacity 0.22s ease;
+    }
+    .lamp-bulb-glass {
+      transition: fill 0.22s ease, filter 0.22s ease;
+    }
+    .lamp-on-filter {
+      filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.92)) drop-shadow(0 0 36px rgba(245, 158, 11, 0.55));
+    }
+
+    /* Prevent accidental text selection while wiring */
+    #circuit-svg {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* Compact embed mode overrides */
+    body.embed-mode .hide-in-embed {
+      display: none !important;
+    }
+    body.embed-mode #app-shell {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+    body.embed-mode #main-header-inner {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+
+    /* Subtle slide-in for banners */
+    @keyframes bannerSlideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .banner-enter {
+      animation: bannerSlideIn 0.2s ease-out both;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#F4F5F7] text-[#1B1918]">
+  <!-- ROC van Amsterdam Rode Accentbalk bovenaan -->
+  <div class="w-full h-1.5 bg-[#ED1A3B] shrink-0" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200/90 sticky top-0 z-30 shadow-[0_1px_2px_rgba(27,25,24,0.04)]">
+    <div id="main-header-inner" class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / ROC Logo -->
+      <button id="brand-home-btn" type="button" class="flex items-center gap-3 text-left group focus:outline-none">
+        <div class="flex items-center justify-center bg-[#ED1A3B] text-white rounded-md px-2 py-1.5 shadow-sm group-hover:bg-[#c8102e] transition-colors" aria-hidden="true">
+          <!-- Amsterdamse Andreaskruisen ✕ ✕ ✕ -->
+          <span class="font-extrabold text-xs tracking-[0.18em] leading-none pl-[0.18em]">✕✕✕</span>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-sm sm:text-base tracking-tight text-[#1B1918]">ROC van Amsterdam</span>
+            <span class="hidden sm:inline-block text-[11px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">NEN 1010</span>
+          </div>
+          <p class="text-xs text-slate-500 font-medium">ElektroSchakel Simulator</p>
+        </div>
+      </button>
+
+      <!-- Navigation & Embed -->
+      <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+        <nav aria-label="Level navigatie" class="inline-flex items-center bg-[#F4F5F7] p-1 rounded-lg border border-slate-200/90">
+          <button id="nav-menu" type="button" class="nav-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all">
+            Keuzemenu
+          </button>
+          <button id="nav-level-1" type="button" class="nav-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+            <span>Level 1</span>
+            <span id="badge-done-1" class="hidden w-4 h-4 rounded-full bg-emerald-600 text-white text-[10px] items-center justify-center font-bold" title="Behaald">✓</span>
+          </button>
+          <button id="nav-level-2" type="button" class="nav-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+            <span>Level 2</span>
+            <span id="badge-done-2" class="hidden w-4 h-4 rounded-full bg-emerald-600 text-white text-[10px] items-center justify-center font-bold" title="Behaald">✓</span>
+          </button>
+        </nav>
+
+        <button id="sound-toggle-btn" type="button" title="Geluid aan/uit" aria-label="Geluid aan of uit" class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#1B1918] hover:border-slate-300 transition-colors">
+          <svg id="sound-icon-on" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <svg id="sound-icon-off" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+
+        <button id="open-embed-btn" type="button" class="hide-in-embed inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[#1B1918] text-xs sm:text-sm font-semibold hover:border-[#ED1A3B] hover:text-[#ED1A3B] transition-colors shadow-sm">
+          <span class="font-mono text-xs font-bold text-[#ED1A3B]">&lt;/&gt;</span>
+          <span>Embed</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="app-shell" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+
+    <!-- ==================== VIEW 1: KEUZEMENU ==================== -->
+    <section id="view-menu" class="space-y-6">
+      <!-- Intro Header Card -->
+      <div class="bg-white rounded-xl border border-slate-200/90 p-6 sm:p-7 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="max-w-2xl">
+            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ED1A3B] mb-2">
+              <span>✕ ✕ ✕</span>
+              <span>MBO Elektrotechniek · Praktijkopdracht</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1B1918]">
+              ElektroSchakel Simulator
+            </h1>
+            <p class="mt-2 text-sm sm:text-base text-slate-600 leading-relaxed">
+              Oefen stap voor stap het correct en veilig aansluiten van lichtschakelingen volgens <strong class="font-semibold text-[#1B1918]">NEN 1010</strong>. Kies de juiste draadkleur, bedraad de componenten, test de schakelaars live en laat je schakeling keuren.
+            </p>
+          </div>
+          <!-- NEN 1010 Kleurenlegenda -->
+          <div class="bg-[#F4F5F7] rounded-lg border border-slate-200 p-4 shrink-0 min-w-[235px]">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Draadkleuren NEN 1010</p>
+            <ul class="space-y-2 text-xs sm:text-sm font-medium text-[#1B1918]">
+              <li class="flex items-center gap-2.5">
+                <span class="w-6 h-2.5 rounded-full bg-[#8B4513] shadow-inner shrink-0"></span>
+                <span><strong>Bruin</strong> — Fasedraad (L)</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="w-6 h-2.5 rounded-full bg-[#2563eb] shadow-inner shrink-0"></span>
+                <span><strong>Blauw</strong> — Nuldraad (N)</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="w-6 h-2.5 rounded-full bg-[#1B1918] shadow-inner shrink-0"></span>
+                <span><strong>Zwart</strong> — Schakeldraad (T)</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Cards Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Level 1 Card -->
+        <article class="bg-white rounded-xl border border-slate-200/90 p-6 shadow-sm hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-[#1B1918] text-white">LEVEL 1</span>
+              <span id="menu-status-1" class="text-xs font-semibold text-slate-500">Basis · 3 draden</span>
+            </div>
+            <h2 class="text-xl font-bold text-[#1B1918] tracking-tight">Enkelvoudige Schakeling</h2>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+              Sluit één lamp (E1) aan met een enkelpolige schakelaar (S1) vanaf de 230V groepenkast. Zorg dat de fase wordt onderbroken en niet de nul.
+            </p>
+            <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-xs text-slate-600">
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">230V Groepenkast</div>
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">1× Lamp (E1)</div>
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">1× Schakelaar S1</div>
+            </div>
+          </div>
+          <button id="start-level-1-btn" type="button" class="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white font-bold text-sm transition-colors shadow-sm">
+            <span>Start Level 1</span>
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+        </article>
+
+        <!-- Level 2 Card -->
+        <article class="bg-white rounded-xl border border-slate-200/90 p-6 shadow-sm hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-[#1B1918] text-white">LEVEL 2</span>
+              <span id="menu-status-2" class="text-xs font-semibold text-slate-500">Gevorderd · 5 draden</span>
+            </div>
+            <h2 class="text-xl font-bold text-[#1B1918] tracking-tight">Wisselschakeling (Hotelschakeling)</h2>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+              Bedien één lamp (E1) vanaf twee verschillende plekken met wisselschakelaars S1 en S2. Verbind de moedercontacten (P) en trek twee zwarte wisseldraden tussen 1 en 2.
+            </p>
+            <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-xs text-slate-600">
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">230V Groepenkast</div>
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">1× Lamp (E1)</div>
+              <div class="bg-[#F4F5F7] rounded-md px-2.5 py-2 text-center font-medium">2× Wisselschakelaar</div>
+            </div>
+          </div>
+          <button id="start-level-2-btn" type="button" class="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#1B1918] hover:bg-[#332f2d] text-white font-bold text-sm transition-colors shadow-sm">
+            <span>Start Level 2</span>
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: SIMULATOR ==================== -->
+    <section id="view-game" class="hidden space-y-3.5">
+      <!-- Level Header + Objective -->
+      <div class="bg-white rounded-xl border border-slate-200/90 px-4 sm:px-5 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="level-pill" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#1B1918] text-white uppercase tracking-wide">LEVEL 1</span>
+            <h1 id="level-title" class="text-base sm:text-lg font-extrabold text-[#1B1918] tracking-tight">Enkelvoudige Schakeling</h1>
+          </div>
+          <p id="level-subtitle" class="text-xs sm:text-sm text-slate-600 mt-0.5">
+            Sluit de lamp (E1) en schakelaar (S1) correct aan volgens NEN 1010. Klik op twee klemmen om een draad te trekken.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div id="live-status-pill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+            <span id="live-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span id="live-status-text">Lamp UIT</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200" title="Aantal getrokken draden">
+            <span id="wire-count-label">0 draden</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kortsluiting Alert Banner -->
+      <div id="short-circuit-banner" class="hidden banner-enter bg-red-50 border border-red-200 border-l-4 border-l-[#ED1A3B] rounded-lg px-4 py-3 flex items-start gap-3 shadow-sm" role="alert">
+        <div class="w-7 h-7 rounded-full bg-[#ED1A3B] text-white flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="flex-1 text-sm">
+          <p class="font-bold text-red-900">KORTSLUITING GEDETECTEERD! Installatieautomaat (B16) uitgeschakeld.</p>
+          <p class="text-red-800/90 text-xs sm:text-sm mt-0.5">
+            Fase (L) en Nul (N) zijn rechtstreeks met elkaar verbonden zonder verbruiker (lamp) ertussen. Klik op een draad om deze te verwijderen en de kortsluiting op te heffen.
+          </p>
+        </div>
+      </div>
+
+      <!-- Keuring Feedback Banner -->
+      <div id="inspection-banner" class="hidden banner-enter rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm" role="status">
+        <div class="flex items-start gap-3">
+          <div id="inspection-icon" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm"></div>
+          <div>
+            <p id="inspection-title" class="font-bold text-sm"></p>
+            <p id="inspection-message" class="text-xs sm:text-sm mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+        <div id="inspection-actions" class="flex items-center gap-2 shrink-0"></div>
+      </div>
+
+      <!-- Main Workbench Card -->
+      <div id="workbench-card" class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <!-- Toolbar -->
+        <div class="px-3.5 sm:px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <!-- Wire Color Selector -->
+          <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Kies draadkleur volgens NEN 1010">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1 hidden lg:inline">Draadkleur:</span>
+
+            <button id="wire-btn-brown" type="button" data-color="brown" class="wire-color-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-4 h-4 rounded-full bg-[#8B4513] ring-2 ring-offset-1 ring-[#8B4513]/30 shrink-0"></span>
+              <span>Fase (L)</span>
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">1</kbd>
+            </button>
+
+            <button id="wire-btn-blue" type="button" data-color="blue" class="wire-color-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-4 h-4 rounded-full bg-[#2563eb] ring-2 ring-offset-1 ring-[#2563eb]/30 shrink-0"></span>
+              <span>Nul (N)</span>
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">2</kbd>
+            </button>
+
+            <button id="wire-btn-black" type="button" data-color="black" class="wire-color-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-4 h-4 rounded-full bg-[#1B1918] ring-2 ring-offset-1 ring-[#1B1918]/30 shrink-0"></span>
+              <span>Schakeldraad (T)</span>
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">3</kbd>
+            </button>
+          </div>
+
+          <!-- Action Controls -->
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="undo-btn" type="button" title="Laatste draad ongedaan maken (Ctrl+Z)" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 hover:text-[#1B1918] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 010 10H9M3 10l4-4m-4 4l4 4" />
+              </svg>
+              <span class="hidden sm:inline">Ongedaan</span>
+            </button>
+
+            <button id="clear-btn" type="button" title="Alle draden wissen" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-red-50 hover:border-red-300 hover:text-[#ED1A3B] transition-colors">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              <span>Wissen</span>
+            </button>
+
+            <button id="check-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-sm transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Controleer Schakeling</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SVG Drawing Board Container -->
+        <div id="board-wrapper" class="relative bg-[#F8FAFC] p-2 sm:p-3">
+          <svg id="circuit-svg" viewBox="0 0 900 460" class="w-full h-auto block rounded-lg border border-slate-200/90 bg-[#F8FAFC]" role="img" aria-label="Elektrisch schakelbord tekenoppervlak">
+            <defs>
+              <!-- Technische blauwdruk-rasterachtergrond -->
+              <pattern id="blueprint-minor" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#DCE6F2" stroke-width="0.7" />
+              </pattern>
+              <pattern id="blueprint-major" width="100" height="100" patternUnits="userSpaceOnUse">
+                <rect width="100" height="100" fill="url(#blueprint-minor)" />
+                <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#C5D5E8" stroke-width="1.15" />
+              </pattern>
+
+              <!-- Lamp radiale gloed gradiënt -->
+              <radialGradient id="lamp-glow-grad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.95" />
+                <stop offset="38%" stop-color="#FACC15" stop-opacity="0.55" />
+                <stop offset="72%" stop-color="#F59E0B" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+              </radialGradient>
+
+              <radialGradient id="lamp-bulb-on-grad" cx="42%" cy="35%" r="60%">
+                <stop offset="0%" stop-color="#FFFBEB" />
+                <stop offset="45%" stop-color="#FEF08A" />
+                <stop offset="100%" stop-color="#FACC15" />
+              </radialGradient>
+
+              <radialGradient id="lamp-bulb-off-grad" cx="38%" cy="32%" r="65%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="65%" stop-color="#F1F5F9" />
+                <stop offset="100%" stop-color="#E2E8F0" />
+              </radialGradient>
+
+              <!-- Subtiele schaduw voor componenten -->
+              <filter id="card-shadow" x="-10%" y="-10%" width="125%" height="125%">
+                <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1B1918" flood-opacity="0.08" />
+              </filter>
+            </defs>
+
+            <!-- Blauwdruk achtergrond -->
+            <rect x="0" y="0" width="900" height="460" fill="#F6F9FC" />
+            <rect x="0" y="0" width="900" height="460" fill="url(#blueprint-major)" />
+
+            <!-- Subtiel ROCvA ✕✕✕ watermerk op het tekenbord -->
+            <g opacity="0.055" pointer-events="none" select="none">
+              <text x="450" y="232" text-anchor="middle" font-size="62" font-weight="800" letter-spacing="6" fill="#1B1918">ROCvA ✕✕✕</text>
+              <text x="450" y="256" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="4" fill="#1B1918">ELEKTROTECHNIEK · NEN 1010</text>
+            </g>
+
+            <!-- Gestippelde zone bovenaan: CENTRAALDOOS / PLAFOND -->
+            <g pointer-events="none">
+              <rect x="232" y="16" width="648" height="164" rx="12" fill="#FFFFFF" fill-opacity="0.48" stroke="#64748B" stroke-width="1.6" stroke-dasharray="7 5" />
+              <rect x="248" y="8" width="188" height="18" rx="4" fill="#EFF4FA" stroke="#CBD5E1" stroke-width="1" />
+              <text x="342" y="20.5" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#475569">CENTRAALDOOS / PLAFOND</text>
+            </g>
+
+            <!-- Subtiele scheiding wandzone -->
+            <g pointer-events="none">
+              <text x="876" y="446" text-anchor="end" font-size="10" font-weight="600" letter-spacing="1" fill="#94A3B8">WANDZONE · SCHAKELMATERIAAL</text>
+            </g>
+
+            <!-- Dynamische lagen (op juiste z-order) -->
+            <g id="layer-components"></g>
+            <g id="layer-wires"></g>
+            <g id="layer-preview" pointer-events="none"></g>
+            <g id="layer-terminals"></g>
+          </svg>
+        </div>
+
+        <!-- Compact instruction bar underneath canvas -->
+        <div class="px-4 py-2.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span><strong class="text-[#1B1918]">Bedraden:</strong> klik op 2 klemmen (of sleep)</span>
+            <span><strong class="text-[#1B1918]">Verwijderen:</strong> klik op een draad</span>
+            <span><strong class="text-[#1B1918]">Testen:</strong> klik op een schakelaar om de rode hendel om te zetten</span>
+          </div>
+          <span id="active-tool-hint" class="font-semibold text-[#8B4513]">Actief: Bruin — Fasedraad (L)</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer (automatisch verborgen in iframe / embed-modus) -->
+  <footer class="hide-in-embed bg-white border-t border-slate-200 mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-extrabold text-[#ED1A3B] tracking-widest">✕✕✕</span>
+        <span class="font-semibold text-[#1B1918]">ROC van Amsterdam</span>
+        <span>·</span>
+        <span>ElektroSchakel Simulator (NEN 1010)</span>
+      </div>
+      <div>
+        <span>Geschikt voor GitHub Pages &amp; ELO-integratie (Canvas, itslearning, Moodle)</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== EMBED MODAL ==================== -->
+  <div id="embed-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B1918]/55 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden">
+      <!-- Modal Top Accent -->
+      <div class="h-1 bg-[#ED1A3B]"></div>
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-1 rounded bg-red-50 text-[#ED1A3B] font-mono text-xs font-bold border border-red-100">&lt;/&gt;</span>
+          <h2 id="embed-modal-title" class="text-base font-bold text-[#1B1918]">Insluiten in ELO (Canvas, itslearning, Moodle)</h2>
+        </div>
+        <button id="close-embed-btn" type="button" aria-label="Sluiten" class="p-1.5 rounded-lg text-slate-400 hover:text-[#1B1918] hover:bg-slate-100 transition-colors">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <p class="text-xs sm:text-sm text-slate-600">
+          Kies op welk scherm studenten direct starten. In een iframe worden de footer en Embed-knop automatisch verborgen voor een compacte weergave.
+        </p>
+
+        <!-- Startscherm keuze -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Startweergave</label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" data-embed-level="menu" class="embed-level-opt px-3 py-2.5 rounded-lg border-2 text-xs font-semibold text-left transition-all">
+              <div class="font-bold text-[#1B1918]">Keuzemenu</div>
+              <div class="text-[11px] text-slate-500 font-mono mt-0.5">?embed=true</div>
+            </button>
+            <button type="button" data-embed-level="1" class="embed-level-opt px-3 py-2.5 rounded-lg border-2 text-xs font-semibold text-left transition-all">
+              <div class="font-bold text-[#1B1918]">Direct Level 1</div>
+              <div class="text-[11px] text-slate-500 font-mono mt-0.5">?embed=true&amp;level=1</div>
+            </button>
+            <button type="button" data-embed-level="2" class="embed-level-opt px-3 py-2.5 rounded-lg border-2 text-xs font-semibold text-left transition-all">
+              <div class="font-bold text-[#1B1918]">Direct Level 2</div>
+              <div class="text-[11px] text-slate-500 font-mono mt-0.5">?embed=true&amp;level=2</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Hoogte keuze -->
+        <div class="flex items-center justify-between gap-3">
+          <label for="embed-height-select" class="text-xs font-bold uppercase tracking-wider text-slate-500">Iframe-hoogte</label>
+          <select id="embed-height-select" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-[#1B1918] focus:outline-none focus:border-[#ED1A3B]">
+            <option value="650">650 px (Compact)</option>
+            <option value="720" selected>720 px (Aanbevolen)</option>
+            <option value="800">800 px (Ruim)</option>
+          </select>
+        </div>
+
+        <!-- Iframe code output -->
+        <div>
+          <label for="embed-code-output" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">HTML &lt;iframe&gt;-code</label>
+          <textarea id="embed-code-output" readonly rows="4" class="w-full font-mono text-xs bg-[#F4F5F7] text-[#1B1918] border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-[#ED1A3B] resize-none"></textarea>
+        </div>
+
+        <!-- Direct link preview -->
+        <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <span id="embed-url-preview" class="text-xs font-mono text-slate-600 truncate"></span>
+          <button id="copy-url-btn" type="button" class="text-xs font-semibold text-[#ED1A3B] hover:text-[#c8102e] shrink-0">
+            Kopieer link
+          </button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <span id="copy-feedback" class="text-xs font-semibold text-emerald-700 opacity-0 transition-opacity">✓ Gekopieerd naar klembord!</span>
+        <div class="flex items-center gap-2">
+          <button id="cancel-embed-btn" type="button" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+            Sluiten
+          </button>
+          <button id="copy-embed-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white text-xs sm:text-sm font-bold transition-colors shadow-sm">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span>Kopieer iframe-code</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INLINE JAVASCRIPT ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ============================================================
+         1. CONFIGURATIE & CONSTANTS (NEN 1010)
+      ============================================================ */
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      const WIRE_COLORS = {
+        brown: { hex: '#8B4513', name: 'Bruin', role: 'Fasedraad (L)', short: 'L' },
+        blue:  { hex: '#2563eb', name: 'Blauw', role: 'Nuldraad (N)', short: 'N' },
+        black: { hex: '#1B1918', name: 'Zwart', role: 'Schakeldraad (T)', short: 'T' },
+      };
+
+      const LEVELS = {
+        1: {
+          id: 1,
+          pill: 'LEVEL 1',
+          title: 'Enkelvoudige Schakeling',
+          subtitle: 'Sluit lamp (E1) en enkelpolige schakelaar (S1) aan volgens NEN 1010: bruin naar P, zwart van 1 naar L\', blauw direct naar N.',
+          terminals: {
+            supply_N: { id: 'supply_N', x: 186, y: 78,  label: 'N',     labelPos: 'left',  accent: '#2563eb', group: 'supply' },
+            supply_L: { id: 'supply_L', x: 186, y: 144, label: 'L',     labelPos: 'left',  accent: '#8B4513', group: 'supply' },
+            lamp_N:   { id: 'lamp_N',   x: 506, y: 148, label: 'N',     labelPos: 'left',  accent: '#2563eb', group: 'lamp' },
+            lamp_L:   { id: 'lamp_L',   x: 602, y: 148, label: "L'",    labelPos: 'right', accent: '#1B1918', group: 'lamp' },
+            s1_P:     { id: 's1_P',     x: 466, y: 332, label: 'L (P)', labelPos: 'top',   accent: '#ED1A3B', group: 's1' },
+            s1_1:     { id: 's1_1',     x: 642, y: 332, label: '1',     labelPos: 'top',   accent: '#1B1918', group: 's1' },
+          },
+          switches: [
+            { id: 's1', type: 'single', label: 'S1', name: 'Enkelpolige schakelaar', x: 438, y: 244, w: 232, h: 178, state: 0 },
+          ],
+        },
+        2: {
+          id: 2,
+          pill: 'LEVEL 2',
+          title: 'Wisselschakeling (Hotelschakeling)',
+          subtitle: 'Bedien lamp (E1) met twee wisselschakelaars (S1 & S2). Bruin op moedercontact P, twee zwarte wisseldraden tussen 1 & 2, zwart van P naar L\', blauw direct naar N.',
+          terminals: {
+            supply_N: { id: 'supply_N', x: 186, y: 78,  label: 'N',  labelPos: 'left',  accent: '#2563eb', group: 'supply' },
+            supply_L: { id: 'supply_L', x: 186, y: 144, label: 'L',  labelPos: 'left',  accent: '#8B4513', group: 'supply' },
+            lamp_N:   { id: 'lamp_N',   x: 506, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb', group: 'lamp' },
+            lamp_L:   { id: 'lamp_L',   x: 602, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918', group: 'lamp' },
+            // Wisselschakelaar S1 (links)
+            s1_P:     { id: 's1_P',     x: 210, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B', group: 's1' },
+            s1_1:     { id: 's1_1',     x: 372, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918', group: 's1' },
+            s1_2:     { id: 's1_2',     x: 372, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918', group: 's1' },
+            // Wisselschakelaar S2 (rechts, gespiegeld voor overzichtelijke wisseldraden)
+            s2_1:     { id: 's2_1',     x: 560, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918', group: 's2' },
+            s2_2:     { id: 's2_2',     x: 560, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918', group: 's2' },
+            s2_P:     { id: 's2_P',     x: 722, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B', group: 's2' },
+          },
+          switches: [
+            { id: 's1', type: 'changeover-left',  label: 'S1', name: 'Wisselschakelaar 1', x: 184, y: 242, w: 214, h: 182, state: 1 },
+            { id: 's2', type: 'changeover-right', label: 'S2', name: 'Wisselschakelaar 2', x: 534, y: 242, w: 214, h: 182, state: 1 },
+          ],
+        },
+      };
+
+      /* ============================================================
+         2. APPLICATIE-STATUS
+      ============================================================ */
+      const state = {
+        view: 'menu',         // 'menu' | 'game'
+        currentLevel: 1,
+        selectedColor: 'brown',
+        wiresByLevel: { 1: [], 2: [] },
+        switchStates: {
+          1: { s1: 0 },
+          2: { s1: 1, s2: 1 },
+        },
+        completedLevels: loadCompletedLevels(),
+        drawing: null,        // { fromId, x, y, moved }
+        wasShortCircuit: false,
+        soundEnabled: true,
+        embedLevel: '1',
+        embedHeight: '720',
+      };
+
+      function loadCompletedLevels() {
+        try {
+          const raw = localStorage.getItem('rocva_elektroschakel_done');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return { 1: Boolean(parsed[1]), 2: Boolean(parsed[2]) };
+          }
+        } catch (e) { /* sandboxed iframe fallback */ }
+        return { 1: false, 2: false };
+      }
+
+      function saveCompletedLevels() {
+        try {
+          localStorage.setItem('rocva_elektroschakel_done', JSON.stringify(state.completedLevels));
+        } catch (e) { /* ignore storage restrictions */ }
+      }
+
+      /* ============================================================
+         3. SUBTIELE WEB AUDIO FEEDBACK
+      ============================================================ */
+      let audioCtx = null;
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          if (type === 'wire') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+            osc.start(now);
+            osc.stop(now + 0.07);
+          } else if (type === 'delete') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(190, now + 0.07);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now);
+            osc.stop(now + 0.085);
+          } else if (type === 'switch') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(95, now + 0.035);
+            gain.gain.setValueAtTime(0.045, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+            osc.start(now);
+            osc.stop(now + 0.045);
+          } else if (type === 'short') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(120, now);
+            osc.frequency.linearRampToValueAtTime(88, now + 0.25);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.start(now);
+            osc.stop(now + 0.29);
+          } else if (type === 'success') {
+            [523.25, 659.25, 783.99].forEach((freq, idx) => {
+              const o = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              o.type = 'sine';
+              o.connect(g);
+              g.connect(audioCtx.destination);
+              const t = now + idx * 0.075;
+              o.frequency.setValueAtTime(freq, t);
+              g.gain.setValueAtTime(0.06, t);
+              g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+              o.start(t);
+              o.stop(t + 0.23);
+            });
+          }
+        } catch (e) { /* ignore audio errors */ }
+      }
+
+      /* ============================================================
+         4. ELEKTRISCHE SIMULATIE (GRAAF-ALGORITME: BFS)
+      ============================================================ */
+      function buildAdjacency(levelId, wires, swState) {
+        const adj = new Map();
+        const addEdge = (a, b) => {
+          if (!adj.has(a)) adj.set(a, new Set());
+          if (!adj.has(b)) adj.set(b, new Set());
+          adj.get(a).add(b);
+          adj.get(b).add(a);
+        };
+
+        // Gebruikersdraden
+        for (const w of wires) {
+          addEdge(w.from, w.to);
+        }
+
+        // Interne schakelaarcontacten op basis van huidige stand
+        if (levelId === 1) {
+          if (swState.s1 === 1) {
+            addEdge('s1_P', 's1_1');
+          }
+        } else if (levelId === 2) {
+          if (swState.s1 === 1) addEdge('s1_P', 's1_1');
+          else addEdge('s1_P', 's1_2');
+
+          if (swState.s2 === 1) addEdge('s2_P', 's2_1');
+          else addEdge('s2_P', 's2_2');
+        }
+
+        return adj;
+      }
+
+      function bfsReachable(startNode, adj) {
+        const visited = new Set([startNode]);
+        const queue = [startNode];
+        let head = 0;
+        while (head < queue.length) {
+          const curr = queue[head++];
+          const neighbors = adj.get(curr);
+          if (!neighbors) continue;
+          for (const next of neighbors) {
+            if (!visited.has(next)) {
+              visited.add(next);
+              queue.push(next);
+            }
+          }
+        }
+        return visited;
+      }
+
+      /**
+       * Simuleert het elektrische netwerk voor een gegeven level, draden en schakelaarstanden.
+       * Gebruikt BFS zonder lamp-gloeidraad om kortsluiting (L <-> N direct) te detecteren,
+       * en controleert of de lamp een gesloten kring vormt tussen L en N.
+       */
+      function simulateCircuit(levelId, wires, swState) {
+        const adj = buildAdjacency(levelId, wires, swState);
+        const fromL = bfsReachable('supply_L', adj);
+        const fromN = bfsReachable('supply_N', adj);
+
+        const isShortCircuit = fromL.has('supply_N');
+        const lampLit = !isShortCircuit && (
+          (fromL.has('lamp_L') && fromN.has('lamp_N')) ||
+          (fromL.has('lamp_N') && fromN.has('lamp_L'))
+        );
+
+        return { isShortCircuit, lampLit, fromL, fromN };
+      }
+
+      /* ============================================================
+         5. NEN 1010 KEURING ("CONTROLEER SCHAKELING") + DIDACTISCHE HINTS
+      ============================================================ */
+      function findWireBetween(wires, a, b) {
+        return wires.find(w => (w.from === a && w.to === b) || (w.from === b && w.to === a)) || null;
+      }
+
+      function hasAnyWireTouching(wires, a, b) {
+        return Boolean(findWireBetween(wires, a, b));
+      }
+
+      function evaluateCircuit(levelId, wires) {
+        if (wires.length === 0) {
+          return {
+            ok: false,
+            title: 'Nog geen draden aangesloten',
+            message: levelId === 1
+              ? 'Begin met het trekken van draden: bruin van groepenkast L naar moedercontact L (P) van S1, zwart van contact 1 naar lamp L\', en blauw direct van groepenkast N naar lamp N.'
+              : 'Begin bij de wisselschakeling met blauw van N naar lamp N, bruin van L naar moedercontact P van S1, twee zwarte wisseldraden tussen 1 & 2 van S1 en S2, en zwart van P van S2 naar lamp L\'.',
+          };
+        }
+
+        // 1. Controleer op kortsluiting in ALLE mogelijke schakelaarstanden
+        const allStates = levelId === 1
+          ? [{ s1: 0 }, { s1: 1 }]
+          : [{ s1: 1, s2: 1 }, { s1: 1, s2: 2 }, { s1: 2, s2: 1 }, { s1: 2, s2: 2 }];
+
+        for (const st of allStates) {
+          const sim = simulateCircuit(levelId, wires, st);
+          if (sim.isShortCircuit) {
+            return {
+              ok: false,
+              title: 'Kortsluitingsgevaar gedetecteerd!',
+              message: 'In (minstens één) schakelstand ontstaat er een directe verbinding tussen fase (L) en nul (N) zonder lamp ertussen. Controleer of de nuldraad rechtstreeks op lamp N zit en niet op een schakelaar.',
+            };
+          }
+        }
+
+        // 2. Controleer Nuldraad (N) -> direct blauw van supply_N naar lamp_N
+        const neutralWire = findWireBetween(wires, 'supply_N', 'lamp_N');
+        if (!neutralWire) {
+          if (hasAnyWireTouching(wires, 'supply_N', 'lamp_L')) {
+            return {
+              ok: false,
+              title: 'Klemmen op de lamp verwisseld',
+              message: 'Sluit de blauwe nuldraad aan op klem N van lamp E1 (niet op klem L\'). De zwarte schakeldraad hoort op L\'.',
+            };
+          }
+          const neutralToSwitch = wires.some(w =>
+            (w.from === 'supply_N' && w.to.startsWith('s')) ||
+            (w.to === 'supply_N' && w.from.startsWith('s'))
+          );
+          if (neutralToSwitch) {
+            return {
+              ok: false,
+              title: 'Nuldraad mag niet geschakeld worden (NEN 1010)',
+              message: 'Volgens NEN 1010 moet altijd de fase (L) worden onderbroken en nooit alleen de nuldraad (N). Sluit de blauwe nuldraad rechtstreeks aan van groepenkast N naar klem N van de lamp.',
+            };
+          }
+          return {
+            ok: false,
+            title: 'Nuldraad (N) ontbreekt of niet direct naar de lamp',
+            message: 'Trek een blauwe nuldraad rechtstreeks van klem N op de groepenkast naar klem N van lamp E1.',
+          };
+        }
+        if (neutralWire.color !== 'blue') {
+          return {
+            ok: false,
+            title: 'Verkeerde draadkleur voor de nuldraad (NEN 1010)',
+            message: `De verbinding van groepenkast N naar lamp N zit goed, maar je gebruikte ${WIRE_COLORS[neutralWire.color].name.toLowerCase()}. Volgens NEN 1010 moet de nuldraad altijd blauw zijn.`,
+          };
+        }
+
+        // ==================== LEVEL 1 SPECIFIEK ====================
+        if (levelId === 1) {
+          if (hasAnyWireTouching(wires, 'supply_L', 'lamp_L') || hasAnyWireTouching(wires, 'supply_L', 'lamp_N')) {
+            return {
+              ok: false,
+              title: 'Lamp staat direct op de fase',
+              message: 'De fasedraad (L) loopt rechtstreeks naar de lamp zonder schakelaar ertussen. Sluit de bruine fasedraad eerst aan op moedercontact L (P) van schakelaar S1.',
+            };
+          }
+
+          const phaseToP = findWireBetween(wires, 'supply_L', 's1_P');
+          const phaseTo1 = findWireBetween(wires, 'supply_L', 's1_1');
+
+          if (!phaseToP) {
+            if (phaseTo1) {
+              return {
+                ok: false,
+                title: 'Fasedraad op verkeerde schakelaarklem',
+                message: 'Sluit de voedende bruine fasedraad aan op het moedercontact L (P) van schakelaar S1, en de zwarte schakeldraad op contact 1.',
+              };
+            }
+            return {
+              ok: false,
+              title: 'Fasedraad (L) naar schakelaar ontbreekt',
+              message: 'Verbind klem L van de groepenkast met moedercontact L (P) van schakelaar S1 met een bruine fasedraad.',
+            };
+          }
+          if (phaseToP.color !== 'brown') {
+            return {
+              ok: false,
+              title: 'Verkeerde draadkleur voor de fasedraad (NEN 1010)',
+              message: `De voedende draad van groepenkast L naar moedercontact L (P) moet volgens NEN 1010 bruin zijn (nu: ${WIRE_COLORS[phaseToP.color].name.toLowerCase()}).`,
+            };
+          }
+
+          const switchToLamp = findWireBetween(wires, 's1_1', 'lamp_L');
+          if (!switchToLamp) {
+            return {
+              ok: false,
+              title: 'Schakeldraad naar de lamp ontbreekt',
+              message: 'Verbind contact 1 van schakelaar S1 met klem L\' van lamp E1 met een zwarte schakeldraad (T).',
+            };
+          }
+          if (switchToLamp.color !== 'black') {
+            return {
+              ok: false,
+              title: 'Verkeerde draadkleur voor de schakeldraad (NEN 1010)',
+              message: `Na de schakelaar wordt de draad naar de lamp een schakeldraad (T). Gebruik hiervoor volgens NEN 1010 een zwarte draad (nu: ${WIRE_COLORS[switchToLamp.color].name.toLowerCase()}).`,
+            };
+          }
+
+          if (wires.length > 3) {
+            return {
+              ok: false,
+              title: 'Overbodige draden in de schakeling',
+              message: 'De basisverbindingen zijn aanwezig, maar er zitten overbodige draden in het schema (een enkelvoudige schakeling gebruikt precies 3 draden). Klik op overbodige draden om ze te verwijderen.',
+            };
+          }
+
+          // Functionele eindcheck (UIT = uit, AAN = aan)
+          const simOff = simulateCircuit(1, wires, { s1: 0 });
+          const simOn  = simulateCircuit(1, wires, { s1: 1 });
+          if (simOff.lampLit || !simOn.lampLit) {
+            return {
+              ok: false,
+              title: 'Schakeling functioneert niet zoals verwacht',
+              message: 'Controleer alle verbindingen opnieuw: bij stand UIT moet de lamp uit zijn en bij stand AAN moet de lamp branden.',
+            };
+          }
+
+          return {
+            ok: true,
+            title: 'Goedgekeurd volgens NEN 1010!',
+            message: 'Uitstekend werk! De enkelvoudige schakeling is veilig en met de juiste draadkleuren aangesloten. Zet schakelaar S1 om om de lamp te testen of ga door naar Level 2.',
+          };
+        }
+
+        // ==================== LEVEL 2 SPECIFIEK (WISSELSCHAKELING) ====================
+        if (hasAnyWireTouching(wires, 'supply_L', 'lamp_L') || hasAnyWireTouching(wires, 'supply_L', 'lamp_N')) {
+          return {
+            ok: false,
+            title: 'Lamp staat rechtstreeks op de fase',
+            message: 'Sluit de bruine fasedraad vanaf groepenkast L aan op moedercontact P van wisselschakelaar S1 (of S2), niet rechtstreeks op de lamp.',
+          };
+        }
+
+        const phaseToS1P = findWireBetween(wires, 'supply_L', 's1_P');
+        const phaseToS2P = findWireBetween(wires, 'supply_L', 's2_P');
+        const phaseWire = phaseToS1P || phaseToS2P;
+
+        if (!phaseWire) {
+          const phaseToTraveler = wires.some(w =>
+            (w.from === 'supply_L' && /_1$|_2$/.test(w.to)) ||
+            (w.to === 'supply_L' && /_1$|_2$/.test(w.from))
+          );
+          if (phaseToTraveler) {
+            return {
+              ok: false,
+              title: 'Fase aangesloten op wisselcontact 1 of 2',
+              message: 'De bruine fasedraad (L) moet altijd op het moedercontact P van één van de wisselschakelaars komen — niet op wisselcontact 1 of 2.',
+            };
+          }
+          return {
+            ok: false,
+            title: 'Fasedraad (L) op moedercontact P ontbreekt',
+            message: 'Sluit de bruine fasedraad vanaf groepenkast L aan op moedercontact P van wisselschakelaar S1 (of S2).',
+          };
+        }
+
+        if (phaseToS1P && phaseToS2P) {
+          return {
+            ok: false,
+            title: 'Fase op beide moedercontacten aangesloten',
+            message: 'Sluit de bruine fasedraad (L) slechts op één moedercontact (P) aan. Het andere moedercontact P gaat met een zwarte schakeldraad naar lamp L\'.',
+          };
+        }
+
+        if (phaseWire.color !== 'brown') {
+          return {
+            ok: false,
+            title: 'Verkeerde kleur voor de fasedraad (NEN 1010)',
+            message: `De voedende fasedraad van groepenkast L naar moedercontact P moet volgens NEN 1010 bruin zijn (nu: ${WIRE_COLORS[phaseWire.color].name.toLowerCase()}).`,
+          };
+        }
+
+        const lampSwitchId = phaseToS1P ? 's2' : 's1';
+        const lampSwitchLabel = lampSwitchId.toUpperCase();
+        const lampWire = findWireBetween(wires, `${lampSwitchId}_P`, 'lamp_L');
+
+        if (!lampWire) {
+          const wrongLampContact = wires.some(w =>
+            (w.from === 'lamp_L' && /_1$|_2$/.test(w.to)) ||
+            (w.to === 'lamp_L' && /_1$|_2$/.test(w.from))
+          );
+          if (wrongLampContact) {
+            return {
+              ok: false,
+              title: 'Lampdraad op verkeerd schakelaarcontact',
+              message: `Sluit de zwarte schakeldraad naar lamp L' aan op het moedercontact P van schakelaar ${lampSwitchLabel} (niet op wisselcontact 1 of 2).`,
+            };
+          }
+          return {
+            ok: false,
+            title: `Schakeldraad van ${lampSwitchLabel} (P) naar lamp ontbreekt`,
+            message: `Verbind het moedercontact P van wisselschakelaar ${lampSwitchLabel} met klem L' van lamp E1 met een zwarte schakeldraad (T).`,
+          };
+        }
+
+        if (lampWire.color !== 'black') {
+          return {
+            ok: false,
+            title: 'Verkeerde draadkleur naar de lamp (NEN 1010)',
+            message: `De draad vanaf moedercontact P van ${lampSwitchLabel} naar lamp L' is een schakeldraad (T) en moet volgens NEN 1010 zwart zijn (nu: ${WIRE_COLORS[lampWire.color].name.toLowerCase()}).`,
+          };
+        }
+
+        // Controleer de twee wisseldraden tussen (s1_1, s1_2) en (s2_1, s2_2)
+        const w11 = findWireBetween(wires, 's1_1', 's2_1');
+        const w22 = findWireBetween(wires, 's1_2', 's2_2');
+        const w12 = findWireBetween(wires, 's1_1', 's2_2');
+        const w21 = findWireBetween(wires, 's1_2', 's2_1');
+
+        const parallelPair = (w11 && w22) ? [w11, w22] : null;
+        const crossedPair  = (w12 && w21) ? [w12, w21] : null;
+        const travelerPair = parallelPair || crossedPair;
+
+        if (!travelerPair) {
+          return {
+            ok: false,
+            title: 'Wisseldraden tussen contacten 1 en 2 onvolledig',
+            message: 'Verbind de wisselcontacten 1 en 2 van schakelaar S1 met contacten 1 en 2 van schakelaar S2 met twee zwarte wisseldraden (1↔1 en 2↔2, of gekruist 1↔2 en 2↔1).',
+          };
+        }
+
+        if (travelerPair.some(w => w.color !== 'black')) {
+          return {
+            ok: false,
+            title: 'Verkeerde draadkleur voor de wisseldraden (NEN 1010)',
+            message: 'De twee wisseldraden (correspondentiedraden) tussen contacten 1 en 2 van S1 en S2 moeten volgens NEN 1010 beide zwart zijn (schakeldraad T).',
+          };
+        }
+
+        if (wires.length > 5) {
+          return {
+            ok: false,
+            title: 'Overbodige draden in het schema',
+            message: 'Een wisselschakeling gebruikt precies 5 draden (1× blauw, 1× bruin, 3× zwart). Klik op overbodige draden om ze te verwijderen.',
+          };
+        }
+
+        // Functionele XOR/XNOR eindcheck over alle 4 schakelcombinaties
+        const r11 = simulateCircuit(2, wires, { s1: 1, s2: 1 }).lampLit;
+        const r12 = simulateCircuit(2, wires, { s1: 1, s2: 2 }).lampLit;
+        const r21 = simulateCircuit(2, wires, { s1: 2, s2: 1 }).lampLit;
+        const r22 = simulateCircuit(2, wires, { s1: 2, s2: 2 }).lampLit;
+        const validHotelBehavior = (r11 !== r12) && (r21 !== r22) && (r11 !== r21) && (r12 !== r22);
+
+        if (!validHotelBehavior) {
+          return {
+            ok: false,
+            title: 'Wisselschakeling schakelt niet vanaf beide posities',
+            message: 'Zorg dat je met zowel S1 als S2 de lamp altijd aan en uit kunt zetten. Controleer de wisseldraden tussen contacten 1 en 2.',
+          };
+        }
+
+        return {
+          ok: true,
+          title: 'Wisselschakeling goedgekeurd volgens NEN 1010!',
+          message: 'Klasse! Je hebt de hotelschakeling foutloos aangesloten. Klik op S1 en S2 om te zien hoe beide schakelaars de lamp altijd kunnen schakelen.',
+        };
+      }
+
+      /* ============================================================
+         6. SVG HELPER FUNCTIES & GEBOGEN DRAADPADEN
+      ============================================================ */
+      function el(tag, attrs = {}, parent = null) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, String(v));
+        }
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+
+      function computeWirePath(x1, y1, x2, y2, wireIndex = 0) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy) || 1;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+
+        // Natuurlijke vloeiende boog afhankelijk van richting
+        let cx = mx;
+        let cy = my;
+
+        if (Math.abs(dy) < 28) {
+          // Horizontale draad (bijv. wisseldraden 1-1 of 2-2)
+          const sag = Math.min(34, Math.max(16, dist * 0.14));
+          const dir = y1 > 330 ? 1 : -1;
+          cy = my + dir * sag;
+        } else if (Math.abs(dx) < 30) {
+          // Verticale draad
+          const bend = Math.min(32, Math.max(16, dist * 0.14));
+          cx = mx + (x1 > 450 ? bend : -bend);
+        } else {
+          // Diagonale draad: vloeiende organische curve
+          const nx = -dy / dist;
+          const ny = dx / dist;
+          // Zorg voor een natuurlijke zwaartekracht- of routing-boog
+          const curveMag = Math.min(48, Math.max(20, dist * 0.16));
+          const preferDown = ny >= 0 ? 1 : -1;
+          // Lichte variatie per draad zodat kruisende draden altijd duidelijk gescheiden blijven
+          const jitter = ((wireIndex % 3) - 1) * 6;
+          cx = mx + nx * curveMag * preferDown + jitter;
+          cy = my + ny * curveMag * preferDown + (Math.abs(ny) < 0.35 ? 14 : 0);
+        }
+
+        return `M ${x1} ${y1} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
+      }
+
+      function clientToSvgPoint(svg, clientX, clientY) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return { x: 0, y: 0 };
+        const res = pt.matrixTransform(ctm.inverse());
+        return { x: res.x, y: res.y };
+      }
+
+      /* ============================================================
+         7. RENDERING VAN COMPONENTEN, DRADEN & KLEMMEN
+      ============================================================ */
+      const dom = {
+        viewMenu: document.getElementById('view-menu'),
+        viewGame: document.getElementById('view-game'),
+        navMenu: document.getElementById('nav-menu'),
+        navL1: document.getElementById('nav-level-1'),
+        navL2: document.getElementById('nav-level-2'),
+        badgeDone1: document.getElementById('badge-done-1'),
+        badgeDone2: document.getElementById('badge-done-2'),
+        menuStatus1: document.getElementById('menu-status-1'),
+        menuStatus2: document.getElementById('menu-status-2'),
+        levelPill: document.getElementById('level-pill'),
+        levelTitle: document.getElementById('level-title'),
+        levelSubtitle: document.getElementById('level-subtitle'),
+        liveStatusPill: document.getElementById('live-status-pill'),
+        liveStatusDot: document.getElementById('live-status-dot'),
+        liveStatusText: document.getElementById('live-status-text'),
+        wireCountLabel: document.getElementById('wire-count-label'),
+        shortBanner: document.getElementById('short-circuit-banner'),
+        inspectionBanner: document.getElementById('inspection-banner'),
+        inspectionIcon: document.getElementById('inspection-icon'),
+        inspectionTitle: document.getElementById('inspection-title'),
+        inspectionMessage: document.getElementById('inspection-message'),
+        inspectionActions: document.getElementById('inspection-actions'),
+        boardWrapper: document.getElementById('board-wrapper'),
+        svg: document.getElementById('circuit-svg'),
+        layerComponents: document.getElementById('layer-components'),
+        layerWires: document.getElementById('layer-wires'),
+        layerPreview: document.getElementById('layer-preview'),
+        layerTerminals: document.getElementById('layer-terminals'),
+        activeToolHint: document.getElementById('active-tool-hint'),
+        undoBtn: document.getElementById('undo-btn'),
+        clearBtn: document.getElementById('clear-btn'),
+        checkBtn: document.getElementById('check-btn'),
+        soundToggleBtn: document.getElementById('sound-toggle-btn'),
+        soundIconOn: document.getElementById('sound-icon-on'),
+        soundIconOff: document.getElementById('sound-icon-off'),
+        embedModal: document.getElementById('embed-modal'),
+        embedCodeOutput: document.getElementById('embed-code-output'),
+        embedUrlPreview: document.getElementById('embed-url-preview'),
+        embedHeightSelect: document.getElementById('embed-height-select'),
+        copyFeedback: document.getElementById('copy-feedback'),
+      };
+
+      function renderComponents(sim) {
+        dom.layerComponents.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const swState = state.switchStates[state.currentLevel];
+
+        // 1. 230V GROEPENKAST (linksboven)
+        const gb = el('g', { filter: 'url(#card-shadow)' }, dom.layerComponents);
+        el('rect', {
+          x: 22, y: 20, width: 164, height: 166, rx: 10,
+          fill: '#FFFFFF',
+          stroke: sim.isShortCircuit ? '#ED1A3B' : '#CBD5E1',
+          'stroke-width': sim.isShortCircuit ? 2.5 : 1.5,
+        }, gb);
+        // Header balk
+        el('path', {
+          d: 'M 32 20 H 176 Q 186 20 186 30 V 50 H 22 V 30 Q 22 20 32 20 Z',
+          fill: sim.isShortCircuit ? '#ED1A3B' : '#1B1918',
+        }, gb);
+        const gbTitle = el('text', {
+          x: 34, y: 39, 'font-size': 11, 'font-weight': 700, 'letter-spacing': 0.8, fill: '#FFFFFF',
+        }, gb);
+        gbTitle.textContent = 'GROEPENKAST';
+
+        const gbVolt = el('text', {
+          x: 175, y: 39, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 700, fill: '#FCA5A5',
+        }, gb);
+        gbVolt.textContent = '230V~';
+
+        // Mini B16 installatieautomaat binnenin
+        el('rect', {
+          x: 36, y: 66, width: 88, height: 102, rx: 6,
+          fill: '#F8FAFC', stroke: '#CBD5E1', 'stroke-width': 1.2,
+        }, gb);
+        const b16Text = el('text', {
+          x: 80, y: 84, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: '#334155',
+        }, gb);
+        b16Text.textContent = 'B16 · 16A';
+
+        // Automaat status-indicator (groen AAN / rood TRIP)
+        el('rect', {
+          x: 52, y: 94, width: 56, height: 22, rx: 4,
+          fill: sim.isShortCircuit ? '#FEE2E2' : '#DCFCE7',
+          stroke: sim.isShortCircuit ? '#ED1A3B' : '#16A34A',
+          'stroke-width': 1.2,
+        }, gb);
+        const mcbStatus = el('text', {
+          x: 80, y: 109, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800,
+          fill: sim.isShortCircuit ? '#B91C1C' : '#15803D',
+        }, gb);
+        mcbStatus.textContent = sim.isShortCircuit ? 'TRIP!' : 'I · AAN';
+
+        // Hendel van automaat
+        el('rect', {
+          x: 56, y: sim.isShortCircuit ? 136 : 124, width: 48, height: 18, rx: 3,
+          fill: sim.isShortCircuit ? '#ED1A3B' : '#1B1918',
+        }, gb);
+        el('line', {
+          x1: 64, y1: sim.isShortCircuit ? 145 : 133,
+          x2: 96, y2: sim.isShortCircuit ? 145 : 133,
+          stroke: '#FFFFFF', 'stroke-opacity': 0.35, 'stroke-width': 2, 'stroke-linecap': 'round',
+        }, gb);
+
+        // Interne aanvoer-indicatie richting klemmen
+        el('line', { x1: 124, y1: 78,  x2: 152, y2: 78,  stroke: '#2563eb', 'stroke-width': 2.5, 'stroke-dasharray': '3 3', opacity: 0.45 }, gb);
+        el('line', { x1: 124, y1: 144, x2: 152, y2: 144, stroke: '#8B4513', 'stroke-width': 2.5, 'stroke-dasharray': '3 3', opacity: 0.45 }, gb);
+
+        // 2. LAMP (E1) in Centraaldoos / Plafond
+        const lampG = el('g', {}, dom.layerComponents);
+        const lampCx = 554;
+        const lampCy = 78;
+
+        // Gele radiale gloed achter de lamp als hij brandt
+        const glowLayer = el('g', {
+          class: 'lamp-glow-layer',
+          opacity: sim.lampLit ? '1' : '0',
+          'pointer-events': 'none',
+        }, lampG);
+        el('circle', { cx: lampCx, cy: lampCy, r: 74, fill: 'url(#lamp-glow-grad)' }, glowLayer);
+
+        // Subtiele lichtstralen
+        for (let i = 0; i < 8; i++) {
+          const angle = (i * 45 - 90) * (Math.PI / 180);
+          const r1 = 36;
+          const r2 = 50;
+          el('line', {
+            x1: (lampCx + Math.cos(angle) * r1).toFixed(1),
+            y1: (lampCy + Math.sin(angle) * r1).toFixed(1),
+            x2: (lampCx + Math.cos(angle) * r2).toFixed(1),
+            y2: (lampCy + Math.sin(angle) * r2).toFixed(1),
+            stroke: '#F59E0B', 'stroke-width': 2.4, 'stroke-linecap': 'round', opacity: 0.75,
+          }, glowLayer);
+        }
+
+        // Fitting + aansluitblok
+        el('rect', {
+          x: 462, y: 112, width: 184, height: 56, rx: 8,
+          fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5,
+          filter: 'url(#card-shadow)',
+        }, lampG);
+
+        // Lamp label rechtsboven bij de lamp
+        const lampLabel = el('text', {
+          x: 616, y: 66, 'font-size': 12.5, 'font-weight': 800, fill: '#1B1918',
+        }, lampG);
+        lampLabel.textContent = 'LAMP (E1)';
+
+        const lampSub = el('text', {
+          x: 616, y: 82, 'font-size': 10.5, 'font-weight': 600,
+          fill: sim.lampLit ? '#D97706' : '#64748B',
+        }, lampG);
+        lampSub.textContent = sim.lampLit ? '● 230V · BRANDT' : '○ UIT';
+
+        // Metalen fittinghals
+        el('rect', {
+          x: lampCx - 16, y: 102, width: 32, height: 16, rx: 3,
+          fill: '#64748B', stroke: '#334155', 'stroke-width': 1.2,
+        }, lampG);
+        el('line', { x1: lampCx - 14, y1: 107, x2: lampCx + 14, y2: 107, stroke: '#CBD5E1', 'stroke-width': 1.2 }, lampG);
+        el('line', { x1: lampCx - 14, y1: 112, x2: lampCx + 14, y2: 112, stroke: '#CBD5E1', 'stroke-width': 1.2 }, lampG);
+
+        // Glazen bol
+        el('circle', {
+          cx: lampCx, cy: lampCy, r: 29,
+          fill: sim.lampLit ? 'url(#lamp-bulb-on-grad)' : 'url(#lamp-bulb-off-grad)',
+          stroke: sim.lampLit ? '#EAB308' : '#94A3B8',
+          'stroke-width': sim.lampLit ? 2.2 : 1.6,
+          class: sim.lampLit ? 'lamp-bulb-glass lamp-on-filter' : 'lamp-bulb-glass',
+        }, lampG);
+
+        // Gloeidraad symbool binnenin
+        el('path', {
+          d: `M ${lampCx - 9} 102 L ${lampCx - 9} 83 Q ${lampCx - 4} 71 ${lampCx} 80 Q ${lampCx + 4} 71 ${lampCx + 9} 83 L ${lampCx + 9} 102`,
+          fill: 'none',
+          stroke: sim.lampLit ? '#EA580C' : '#94A3B8',
+          'stroke-width': sim.lampLit ? 2.4 : 1.7,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }, lampG);
+
+        // Interne verbindingslijntjes van fitting naar klemmen N en L'
+        el('path', {
+          d: `M ${lampCx - 10} 118 V 148 H 506`,
+          fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.8,
+        }, lampG);
+        el('path', {
+          d: `M ${lampCx + 10} 118 V 148 H 602`,
+          fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.8,
+        }, lampG);
+
+        // 3. INTERACTIEVE SCHAKELAARS
+        for (const sw of level.switches) {
+          const curVal = swState[sw.id];
+          const swG = el('g', {
+            class: 'switch-interactive',
+            'data-switch-id': sw.id,
+            filter: 'url(#card-shadow)',
+          }, dom.layerComponents);
+
+          // Behuizing
+          el('rect', {
+            x: sw.x, y: sw.y, width: sw.w, height: sw.h, rx: 12,
+            fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5,
+            class: 'switch-housing-border',
+          }, swG);
+
+          // Bovenbalk van schakelaar
+          el('path', {
+            d: `M ${sw.x + 12} ${sw.y} H ${sw.x + sw.w - 12} Q ${sw.x + sw.w} ${sw.y} ${sw.x + sw.w} ${sw.y + 12} V ${sw.y + 30} H ${sw.x} V ${sw.y + 12} Q ${sw.x} ${sw.y} ${sw.x + 12} ${sw.y} Z`,
+            fill: '#F8FAFC',
+          }, swG);
+          el('line', {
+            x1: sw.x, y1: sw.y + 30, x2: sw.x + sw.w, y2: sw.y + 30,
+            stroke: '#E2E8F0', 'stroke-width': 1,
+          }, swG);
+
+          const swTitle = el('text', {
+            x: sw.x + 14, y: sw.y + 20, 'font-size': 11.5, 'font-weight': 800, fill: '#1B1918',
+          }, swG);
+          swTitle.textContent = `${sw.label} · ${sw.type === 'single' ? 'ENKELPOLIG' : 'WISSEL'}`;
+
+          // Stand-badge rechtsboven in schakelaar
+          const badgeText = sw.type === 'single'
+            ? (curVal === 1 ? 'AAN' : 'UIT')
+            : `STAND ${curVal}`;
+          const badgeFill = sw.type === 'single'
+            ? (curVal === 1 ? '#DCFCE7' : '#F1F5F9')
+            : '#FEF2F2';
+          const badgeColor = sw.type === 'single'
+            ? (curVal === 1 ? '#15803D' : '#64748B')
+            : '#ED1A3B';
+
+          el('rect', {
+            x: sw.x + sw.w - 66, y: sw.y + 6, width: 56, height: 18, rx: 9,
+            fill: badgeFill,
+          }, swG);
+          const bTxt = el('text', {
+            x: sw.x + sw.w - 38, y: sw.y + 18.5, 'text-anchor': 'middle',
+            'font-size': 9.5, 'font-weight': 800, fill: badgeColor,
+          }, swG);
+          bTxt.textContent = badgeText;
+
+          // Interne schakelmechaniek + RODE SCHAKELHENDEL
+          if (sw.type === 'single') {
+            const pTerm = level.terminals.s1_P;
+            const t1Term = level.terminals.s1_1;
+            const pivotX = pTerm.x + 42;
+            const pivotY = pTerm.y;
+            const contactX = t1Term.x - 42;
+            const contactY = t1Term.y;
+
+            // Vaste interne koperbaantjes
+            el('line', { x1: pTerm.x, y1: pTerm.y, x2: pivotX, y2: pivotY, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: contactX, y1: contactY, x2: t1Term.x, y2: t1Term.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+
+            // Contactpunt rechts
+            el('circle', { cx: contactX, cy: contactY, r: 5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2.2 }, swG);
+
+            // Rode schakelhendel (open bij UIT, gesloten bij AAN)
+            const endX = curVal === 1 ? contactX : contactX - 6;
+            const endY = curVal === 1 ? contactY : contactY - 30;
+            el('line', {
+              x1: pivotX, y1: pivotY, x2: endX, y2: endY,
+              stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round',
+            }, swG);
+
+            // Scharnierpunt (pivot)
+            el('circle', { cx: pivotX, cy: pivotY, r: 6, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 2 }, swG);
+          } else if (sw.type === 'changeover-left') {
+            const pTerm = level.terminals.s1_P;
+            const t1Term = level.terminals.s1_1;
+            const t2Term = level.terminals.s1_2;
+            const pivotX = pTerm.x + 42;
+            const pivotY = pTerm.y;
+            const c1X = t1Term.x - 44;
+            const c1Y = t1Term.y;
+            const c2X = t2Term.x - 44;
+            const c2Y = t2Term.y;
+
+            el('line', { x1: pTerm.x, y1: pTerm.y, x2: pivotX, y2: pivotY, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: c1X, y1: c1Y, x2: t1Term.x, y2: t1Term.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: c2X, y1: c2Y, x2: t2Term.x, y2: t2Term.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+
+            el('circle', { cx: c1X, cy: c1Y, r: 5, fill: curVal === 1 ? '#FEE2E2' : '#FFFFFF', stroke: curVal === 1 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+            el('circle', { cx: c2X, cy: c2Y, r: 5, fill: curVal === 2 ? '#FEE2E2' : '#FFFFFF', stroke: curVal === 2 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+
+            // Rode schakelhendel naar contact 1 of 2
+            el('line', {
+              x1: pivotX, y1: pivotY,
+              x2: curVal === 1 ? c1X : c2X,
+              y2: curVal === 1 ? c1Y : c2Y,
+              stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round',
+            }, swG);
+            el('circle', { cx: pivotX, cy: pivotY, r: 6, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 2 }, swG);
+          } else if (sw.type === 'changeover-right') {
+            const pTerm = level.terminals.s2_P;
+            const t1Term = level.terminals.s2_1;
+            const t2Term = level.terminals.s2_2;
+            const pivotX = pTerm.x - 42;
+            const pivotY = pTerm.y;
+            const c1X = t1Term.x + 44;
+            const c1Y = t1Term.y;
+            const c2X = t2Term.x + 44;
+            const c2Y = t2Term.y;
+
+            el('line', { x1: pTerm.x, y1: pTerm.y, x2: pivotX, y2: pivotY, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: t1Term.x, y1: t1Term.y, x2: c1X, y2: c1Y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: t2Term.x, y1: t2Term.y, x2: c2X, y2: c2Y, stroke: '#475569', 'stroke-width': 3 }, swG);
+
+            el('circle', { cx: c1X, cy: c1Y, r: 5, fill: curVal === 1 ? '#FEE2E2' : '#FFFFFF', stroke: curVal === 1 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+            el('circle', { cx: c2X, cy: c2Y, r: 5, fill: curVal === 2 ? '#FEE2E2' : '#FFFFFF', stroke: curVal === 2 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+
+            // Rode schakelhendel naar contact 1 of 2
+            el('line', {
+              x1: pivotX, y1: pivotY,
+              x2: curVal === 1 ? c1X : c2X,
+              y2: curVal === 1 ? c1Y : c2Y,
+              stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round',
+            }, swG);
+            el('circle', { cx: pivotX, cy: pivotY, r: 6, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 2 }, swG);
+          }
+
+          // Klik-hint onderaan in schakelaar
+          el('rect', {
+            x: sw.x + 28, y: sw.y + sw.h - 28, width: sw.w - 56, height: 20, rx: 10,
+            fill: '#F4F5F7', stroke: '#E2E8F0', 'stroke-width': 1,
+          }, swG);
+          const hintTxt = el('text', {
+            x: sw.x + sw.w / 2, y: sw.y + sw.h - 14.5, 'text-anchor': 'middle',
+            'font-size': 10, 'font-weight': 600, fill: '#475569',
+          }, swG);
+          hintTxt.textContent = 'Klik om te schakelen';
+
+          swG.addEventListener('click', (evt) => {
+            if (state.drawing) return;
+            evt.stopPropagation();
+            toggleSwitch(sw.id);
+          });
+        }
+      }
+
+      function renderWires() {
+        dom.layerWires.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const wires = state.wiresByLevel[state.currentLevel];
+
+        wires.forEach((w, idx) => {
+          const t1 = level.terminals[w.from];
+          const t2 = level.terminals[w.to];
+          if (!t1 || !t2) return;
+
+          const colorInfo = WIRE_COLORS[w.color] || WIRE_COLORS.black;
+          const d = computeWirePath(t1.x, t1.y, t2.x, t2.y, idx);
+
+          const g = el('g', { class: 'wire-group' }, dom.layerWires);
+          const title = el('title', {}, g);
+          title.textContent = `${colorInfo.name} (${colorInfo.role}) — Klik om te verwijderen`;
+
+          // Brede onzichtbare klik-zone
+          el('path', {
+            d, fill: 'none', stroke: 'transparent', 'stroke-width': 20, 'stroke-linecap': 'round',
+          }, g);
+
+          // Rode hover-halo (verwijder-feedback)
+          el('path', {
+            d, fill: 'none', stroke: '#ED1A3B', 'stroke-width': 11, 'stroke-linecap': 'round',
+            class: 'wire-hover-halo',
+          }, g);
+
+          // Subtiele draadschaduw
+          el('path', {
+            d, fill: 'none', stroke: 'rgba(27, 25, 24, 0.2)', 'stroke-width': 6.4,
+            'stroke-linecap': 'round', transform: 'translate(0, 3)',
+          }, g);
+
+          // Hoofddraad
+          el('path', {
+            d, fill: 'none', stroke: colorInfo.hex, 'stroke-width': 5.2,
+            'stroke-linecap': 'round', class: 'wire-main',
+          }, g);
+
+          // Subtiele glanslijn over de isolatie
+          el('path', {
+            d, fill: 'none', stroke: 'rgba(255, 255, 255, 0.26)', 'stroke-width': 1.4,
+            'stroke-linecap': 'round', transform: 'translate(0, -1)',
+            'pointer-events': 'none',
+          }, g);
+
+          g.addEventListener('click', (evt) => {
+            if (state.drawing) return;
+            evt.stopPropagation();
+            removeWire(w.id);
+          });
+        });
+      }
+
+      function renderTerminals() {
+        dom.layerTerminals.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const wires = state.wiresByLevel[state.currentLevel];
+
+        for (const term of Object.values(level.terminals)) {
+          const isStart = state.drawing && state.drawing.fromId === term.id;
+          const connectedCount = wires.filter(w => w.from === term.id || w.to === term.id).length;
+
+          const g = el('g', {
+            class: 'terminal-group',
+            'data-terminal-id': term.id,
+          }, dom.layerTerminals);
+
+          // Pulserende ring wanneer geselecteerd als startklem
+          if (isStart) {
+            el('circle', {
+              cx: term.x, cy: term.y, r: 12,
+              fill: 'none',
+              stroke: WIRE_COLORS[state.selectedColor].hex,
+              'stroke-width': 2.5,
+              class: 'terminal-pulse-ring',
+            }, g);
+          }
+
+          // Grote onzichtbare hit-cirkel (ook fijn op touchscreen)
+          el('circle', {
+            cx: term.x, cy: term.y, r: 21, fill: 'transparent',
+          }, g);
+
+          // Buitenring klem
+          el('circle', {
+            cx: term.x, cy: term.y, r: 10.5,
+            fill: '#FFFFFF',
+            stroke: isStart ? WIRE_COLORS[state.selectedColor].hex : term.accent,
+            'stroke-width': isStart ? 3 : 2.4,
+            class: 'terminal-ring',
+          }, g);
+
+          // Schroefkop binnenin
+          el('circle', {
+            cx: term.x, cy: term.y, r: 5.5,
+            fill: connectedCount > 0 ? '#F59E0B' : '#CBD5E1',
+            stroke: '#475569', 'stroke-width': 1,
+          }, g);
+          el('line', {
+            x1: term.x - 3.5, y1: term.y - 3.5,
+            x2: term.x + 3.5, y2: term.y + 3.5,
+            stroke: '#475569', 'stroke-width': 1.2,
+          }, g);
+
+          // Klem-label netjes gepositioneerd zonder randen of draden te overlappen
+          let labelX = term.x + 16;
+          let labelY = term.y + 4;
+          let labelAnchor = 'start';
+
+          if (term.labelPos === 'left') {
+            labelX = term.x - 16;
+            labelAnchor = 'end';
+          } else if (term.labelPos === 'top') {
+            labelX = term.x;
+            labelY = term.y - 16;
+            labelAnchor = 'middle';
+          } else if (term.labelPos === 'bottom') {
+            labelX = term.x;
+            labelY = term.y + 24;
+            labelAnchor = 'middle';
+          }
+
+          const lbl = el('text', {
+            x: labelX, y: labelY,
+            'text-anchor': labelAnchor,
+            'font-size': 12, 'font-weight': 800,
+            fill: term.accent === '#ED1A3B' ? '#ED1A3B' : '#1B1918',
+            'pointer-events': 'none',
+          }, g);
+          lbl.textContent = term.label;
+
+          // Pointer-interactie (werkt voor zowel klik-klik als slepen)
+          g.addEventListener('pointerdown', (evt) => {
+            evt.stopPropagation();
+            evt.preventDefault();
+            handleTerminalPointerDown(term.id, evt);
+          });
+
+          g.addEventListener('pointerup', (evt) => {
+            evt.stopPropagation();
+            handleTerminalPointerUp(term.id);
+          });
+        }
+      }
+
+      function renderPreviewLine() {
+        dom.layerPreview.innerHTML = '';
+        if (!state.drawing) return;
+        const level = LEVELS[state.currentLevel];
+        const startTerm = level.terminals[state.drawing.fromId];
+        if (!startTerm) return;
+
+        const colorHex = WIRE_COLORS[state.selectedColor].hex;
+        const d = computeWirePath(startTerm.x, startTerm.y, state.drawing.x, state.drawing.y, 0);
+
+        el('path', {
+          d,
+          fill: 'none',
+          stroke: colorHex,
+          'stroke-width': 3.5,
+          'stroke-dasharray': '8 6',
+          'stroke-linecap': 'round',
+          opacity: 0.85,
+        }, dom.layerPreview);
+
+        el('circle', {
+          cx: state.drawing.x, cy: state.drawing.y, r: 4.5,
+          fill: colorHex, opacity: 0.85,
+        }, dom.layerPreview);
+      }
+
+      function updateSimulationAndRender(triggerShakeOnNewShort = true) {
+        const levelId = state.currentLevel;
+        const wires = state.wiresByLevel[levelId];
+        const swState = state.switchStates[levelId];
+        const sim = simulateCircuit(levelId, wires, swState);
+
+        renderComponents(sim);
+        renderWires();
+        renderTerminals();
+        renderPreviewLine();
+
+        // Update teller & Undo knop
+        dom.wireCountLabel.textContent = `${wires.length} ${wires.length === 1 ? 'draad' : 'draden'}`;
+        dom.undoBtn.disabled = wires.length === 0;
+
+        // Live status pil
+        if (sim.isShortCircuit) {
+          dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-red-100 text-[#ED1A3B] border border-red-300';
+          dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-[#ED1A3B] animate-ping';
+          dom.liveStatusText.textContent = 'KORTSLUITING!';
+          dom.shortBanner.classList.remove('hidden');
+
+          if (triggerShakeOnNewShort && !state.wasShortCircuit) {
+            playTone('short');
+            dom.boardWrapper.classList.remove('animate-shake');
+            void dom.boardWrapper.offsetWidth; // reflow voor herstart animatie
+            dom.boardWrapper.classList.add('animate-shake');
+          }
+        } else {
+          dom.shortBanner.classList.add('hidden');
+          if (sim.lampLit) {
+            dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300';
+            dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#F59E0B]';
+            dom.liveStatusText.textContent = 'Lamp BRANDT';
+          } else {
+            dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+            dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+            dom.liveStatusText.textContent = 'Lamp UIT';
+          }
+        }
+
+        state.wasShortCircuit = sim.isShortCircuit;
+      }
+
+      /* ============================================================
+         8. BEDRADING & SCHAKELAAR INTERACTIE
+      ============================================================ */
+      function handleTerminalPointerDown(termId, evt) {
+        const level = LEVELS[state.currentLevel];
+        const term = level.terminals[termId];
+        if (!term) return;
+
+        if (!state.drawing) {
+          state.drawing = { fromId: termId, x: term.x, y: term.y, moved: false };
+          renderTerminals();
+          renderPreviewLine();
+        } else {
+          if (state.drawing.fromId === termId) {
+            cancelDrawing();
+          } else {
+            addWire(state.drawing.fromId, termId, state.selectedColor);
+            cancelDrawing();
+          }
+        }
+      }
+
+      function handleTerminalPointerUp(termId) {
+        if (state.drawing && state.drawing.moved && state.drawing.fromId !== termId) {
+          addWire(state.drawing.fromId, termId, state.selectedColor);
+          cancelDrawing();
+        }
+      }
+
+      function cancelDrawing() {
+        if (!state.drawing) return;
+        state.drawing = null;
+        renderTerminals();
+        renderPreviewLine();
+      }
+
+      function addWire(fromId, toId, color) {
+        const wires = state.wiresByLevel[state.currentLevel];
+        // Als er al een draad tussen precies dezelfde klemmen ligt, vervang die door de nieuw gekozen kleur
+        const existingIdx = wires.findIndex(w =>
+          (w.from === fromId && w.to === toId) || (w.from === toId && w.to === fromId)
+        );
+        if (existingIdx !== -1) {
+          wires.splice(existingIdx, 1);
+        }
+
+        wires.push({
+          id: `w_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          from: fromId,
+          to: toId,
+          color,
+        });
+
+        hideInspectionBanner();
+        playTone('wire');
+        updateSimulationAndRender(true);
+      }
+
+      function removeWire(wireId) {
+        const wires = state.wiresByLevel[state.currentLevel];
+        const idx = wires.findIndex(w => w.id === wireId);
+        if (idx === -1) return;
+        wires.splice(idx, 1);
+        hideInspectionBanner();
+        playTone('delete');
+        updateSimulationAndRender(true);
+      }
+
+      function undoLastWire() {
+        const wires = state.wiresByLevel[state.currentLevel];
+        if (wires.length === 0) return;
+        wires.pop();
+        cancelDrawing();
+        hideInspectionBanner();
+        playTone('delete');
+        updateSimulationAndRender(true);
+      }
+
+      function clearAllWires() {
+        state.wiresByLevel[state.currentLevel] = [];
+        cancelDrawing();
+        hideInspectionBanner();
+        playTone('delete');
+        updateSimulationAndRender(false);
+      }
+
+      function toggleSwitch(switchId) {
+        const swState = state.switchStates[state.currentLevel];
+        if (state.currentLevel === 1) {
+          swState[switchId] = swState[switchId] === 1 ? 0 : 1;
+        } else {
+          swState[switchId] = swState[switchId] === 1 ? 2 : 1;
+        }
+        playTone('switch');
+        updateSimulationAndRender(true);
+      }
+
+      /* ============================================================
+         9. KEURING WEERGEVEN
+      ============================================================ */
+      function hideInspectionBanner() {
+        dom.inspectionBanner.classList.add('hidden');
+      }
+
+      function runInspection() {
+        cancelDrawing();
+        const levelId = state.currentLevel;
+        const wires = state.wiresByLevel[levelId];
+        const result = evaluateCircuit(levelId, wires);
+
+        dom.inspectionBanner.classList.remove('hidden');
+        dom.inspectionActions.innerHTML = '';
+
+        if (result.ok) {
+          playTone('success');
+          state.completedLevels[levelId] = true;
+          saveCompletedLevels();
+          updateCompletionBadges();
+
+          dom.inspectionBanner.className = 'banner-enter rounded-lg px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm bg-emerald-50 border-emerald-200 border-l-4 border-l-emerald-600';
+          dom.inspectionIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm bg-emerald-600';
+          dom.inspectionIcon.textContent = '✓';
+          dom.inspectionTitle.className = 'font-bold text-sm text-emerald-950';
+          dom.inspectionTitle.textContent = result.title;
+          dom.inspectionMessage.className = 'text-xs sm:text-sm mt-0.5 leading-relaxed text-emerald-900';
+          dom.inspectionMessage.textContent = result.message;
+
+          if (levelId === 1) {
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'px-3.5 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white text-xs font-bold transition-colors shadow-sm whitespace-nowrap';
+            nextBtn.textContent = 'Door naar Level 2 →';
+            nextBtn.addEventListener('click', () => openLevel(2));
+            dom.inspectionActions.appendChild(nextBtn);
+          }
+        } else {
+          dom.inspectionBanner.className = 'banner-enter rounded-lg px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm bg-amber-50 border-amber-200 border-l-4 border-l-amber-500';
+          dom.inspectionIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm bg-amber-500';
+          dom.inspectionIcon.textContent = '!';
+          dom.inspectionTitle.className = 'font-bold text-sm text-amber-950';
+          dom.inspectionTitle.textContent = result.title;
+          dom.inspectionMessage.className = 'text-xs sm:text-sm mt-0.5 leading-relaxed text-amber-900';
+          dom.inspectionMessage.textContent = result.message;
+        }
+      }
+
+      /* ============================================================
+         10. NAVIGATIE, KLEURSELECTIE & EMBED MODAL
+      ============================================================ */
+      function selectColor(colorKey) {
+        if (!WIRE_COLORS[colorKey]) return;
+        state.selectedColor = colorKey;
+        const info = WIRE_COLORS[colorKey];
+
+        document.querySelectorAll('.wire-color-btn').forEach(btn => {
+          const active = btn.dataset.color === colorKey;
+          if (active) {
+            btn.classList.add('border-[#ED1A3B]', 'bg-red-50/50', 'text-[#1B1918]', 'shadow-sm');
+            btn.classList.remove('border-slate-200', 'text-slate-600');
+          } else {
+            btn.classList.remove('border-[#ED1A3B]', 'bg-red-50/50', 'text-[#1B1918]', 'shadow-sm');
+            btn.classList.add('border-slate-200', 'text-slate-600', 'hover:border-slate-300');
+          }
+        });
+
+        dom.activeToolHint.textContent = `Actief: ${info.name} — ${info.role}`;
+        dom.activeToolHint.style.color = info.hex;
+
+        if (state.drawing) {
+          renderTerminals();
+          renderPreviewLine();
+        }
+      }
+
+      function updateNavTabs() {
+        const setTab = (btn, active) => {
+          if (active) {
+            btn.classList.add('bg-white', 'text-[#1B1918]', 'shadow-sm');
+            btn.classList.remove('text-slate-600', 'hover:text-[#1B1918]');
+          } else {
+            btn.classList.remove('bg-white', 'text-[#1B1918]', 'shadow-sm');
+            btn.classList.add('text-slate-600', 'hover:text-[#1B1918]');
+          }
+        };
+        setTab(dom.navMenu, state.view === 'menu');
+        setTab(dom.navL1, state.view === 'game' && state.currentLevel === 1);
+        setTab(dom.navL2, state.view === 'game' && state.currentLevel === 2);
+      }
+
+      function updateCompletionBadges() {
+        [1, 2].forEach(lvl => {
+          const badge = lvl === 1 ? dom.badgeDone1 : dom.badgeDone2;
+          const status = lvl === 1 ? dom.menuStatus1 : dom.menuStatus2;
+          if (state.completedLevels[lvl]) {
+            badge.classList.remove('hidden');
+            badge.classList.add('inline-flex');
+            status.textContent = '✓ Goedgekeurd (NEN 1010)';
+            status.className = 'text-xs font-bold text-emerald-700';
+          } else {
+            badge.classList.add('hidden');
+            badge.classList.remove('inline-flex');
+            status.textContent = lvl === 1 ? 'Basis · 3 draden' : 'Gevorderd · 5 draden';
+            status.className = 'text-xs font-semibold text-slate-500';
+          }
+        });
+      }
+
+      function openMenu() {
+        cancelDrawing();
+        state.view = 'menu';
+        dom.viewMenu.classList.remove('hidden');
+        dom.viewGame.classList.add('hidden');
+        updateNavTabs();
+      }
+
+      function openLevel(levelId) {
+        cancelDrawing();
+        hideInspectionBanner();
+        state.view = 'game';
+        state.currentLevel = levelId === 2 ? 2 : 1;
+        state.wasShortCircuit = false;
+
+        const cfg = LEVELS[state.currentLevel];
+        dom.levelPill.textContent = cfg.pill;
+        dom.levelTitle.textContent = cfg.title;
+        dom.levelSubtitle.textContent = cfg.subtitle;
+
+        dom.viewMenu.classList.add('hidden');
+        dom.viewGame.classList.remove('hidden');
+        updateNavTabs();
+        updateSimulationAndRender(false);
+      }
+
+      /* Embed Modal Logic */
+      function getBaseEmbedUrl() {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          return `${window.location.origin}${window.location.pathname}`;
+        }
+        return 'https://<gebruikersnaam>.github.io/<repository>/';
+      }
+
+      function buildEmbedUrl() {
+        const base = getBaseEmbedUrl();
+        const params = new URLSearchParams();
+        params.set('embed', 'true');
+        if (state.embedLevel === '1' || state.embedLevel === '2') {
+          params.set('level', state.embedLevel);
+        }
+        return `${base}?${params.toString()}`;
+      }
+
+      function updateEmbedModalOutput() {
+        const url = buildEmbedUrl();
+        const height = state.embedHeight || '720';
+        const levelLabel = state.embedLevel === '1'
+          ? 'Level 1 - Enkelvoudige Schakeling'
+          : state.embedLevel === '2'
+            ? 'Level 2 - Wisselschakeling'
+            : 'Keuzemenu';
+
+        const snippet = `<iframe src="${url}" width="100%" height="${height}" style="border: 1px solid #e2e8f0; border-radius: 12px; background: #F4F5F7;" loading="lazy" allow="fullscreen" title="ROC van Amsterdam - ElektroSchakel Simulator (${levelLabel})"></iframe>`;
+
+        dom.embedCodeOutput.value = snippet;
+        dom.embedUrlPreview.textContent = url;
+
+        document.querySelectorAll('.embed-level-opt').forEach(btn => {
+          const active = btn.dataset.embedLevel === state.embedLevel;
+          if (active) {
+            btn.classList.add('border-[#ED1A3B]', 'bg-red-50/40');
+            btn.classList.remove('border-slate-200', 'bg-white');
+          } else {
+            btn.classList.remove('border-[#ED1A3B]', 'bg-red-50/40');
+            btn.classList.add('border-slate-200', 'bg-white', 'hover:border-slate-300');
+          }
+        });
+      }
+
+      function openEmbedModal() {
+        state.embedLevel = state.view === 'game' ? String(state.currentLevel) : 'menu';
+        updateEmbedModalOutput();
+        dom.embedModal.classList.remove('hidden');
+      }
+
+      function closeEmbedModal() {
+        dom.embedModal.classList.add('hidden');
+      }
+
+      function copyToClipboard(text) {
+        const showCopied = () => {
+          dom.copyFeedback.classList.remove('opacity-0');
+          clearTimeout(copyToClipboard._timer);
+          copyToClipboard._timer = setTimeout(() => {
+            dom.copyFeedback.classList.add('opacity-0');
+          }, 2200);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(showCopied).catch(() => fallbackCopy(text, showCopied));
+        } else {
+          fallbackCopy(text, showCopied);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); cb(); } catch (e) { /* ignore */ }
+        document.body.removeChild(ta);
+      }
+
+      /* ============================================================
+         11. EVENT LISTENERS & INITIALISATIE
+      ============================================================ */
+      dom.svg.addEventListener('pointermove', (evt) => {
+        if (!state.drawing) return;
+        const pt = clientToSvgPoint(dom.svg, evt.clientX, evt.clientY);
+        const startTerm = LEVELS[state.currentLevel].terminals[state.drawing.fromId];
+        if (startTerm && Math.hypot(pt.x - startTerm.x, pt.y - startTerm.y) > 14) {
+          state.drawing.moved = true;
+        }
+        state.drawing.x = pt.x;
+        state.drawing.y = pt.y;
+        renderPreviewLine();
+      });
+
+      dom.svg.addEventListener('pointerdown', () => {
+        if (state.drawing) cancelDrawing();
+      });
+
+      window.addEventListener('pointerup', (evt) => {
+        if (state.drawing && state.drawing.moved) {
+          // Als gebruiker sleept en buiten een klem loslaat, annuleer de hulplijn
+          const targetTerm = evt.target && evt.target.closest ? evt.target.closest('.terminal-group') : null;
+          if (!targetTerm) cancelDrawing();
+        }
+      });
+
+      window.addEventListener('keydown', (evt) => {
+        if (!dom.embedModal.classList.contains('hidden')) {
+          if (evt.key === 'Escape') closeEmbedModal();
+          return;
+        }
+        if (state.view !== 'game') return;
+        if (evt.key === 'Escape') cancelDrawing();
+        else if (evt.key === '1') selectColor('brown');
+        else if (evt.key === '2') selectColor('blue');
+        else if (evt.key === '3') selectColor('black');
+        else if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === 'z') {
+          evt.preventDefault();
+          undoLastWire();
+        }
+      });
+
+      // Navigatieknoppen
+      document.getElementById('brand-home-btn').addEventListener('click', openMenu);
+      dom.navMenu.addEventListener('click', openMenu);
+      dom.navL1.addEventListener('click', () => openLevel(1));
+      dom.navL2.addEventListener('click', () => openLevel(2));
+      document.getElementById('start-level-1-btn').addEventListener('click', () => openLevel(1));
+      document.getElementById('start-level-2-btn').addEventListener('click', () => openLevel(2));
+
+      // Draadkleuren & Acties
+      document.querySelectorAll('.wire-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectColor(btn.dataset.color));
+      });
+      dom.undoBtn.addEventListener('click', undoLastWire);
+      dom.clearBtn.addEventListener('click', clearAllWires);
+      dom.checkBtn.addEventListener('click', runInspection);
+
+      // Geluid toggle
+      dom.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        dom.soundIconOn.classList.toggle('hidden', !state.soundEnabled);
+        dom.soundIconOff.classList.toggle('hidden', state.soundEnabled);
+      });
+
+      // Embed Modal knoppen
+      document.getElementById('open-embed-btn').addEventListener('click', openEmbedModal);
+      document.getElementById('close-embed-btn').addEventListener('click', closeEmbedModal);
+      document.getElementById('cancel-embed-btn').addEventListener('click', closeEmbedModal);
+      dom.embedModal.addEventListener('click', (evt) => {
+        if (evt.target === dom.embedModal) closeEmbedModal();
+      });
+      document.querySelectorAll('.embed-level-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.embedLevel = btn.dataset.embedLevel;
+          updateEmbedModalOutput();
+        });
+      });
+      dom.embedHeightSelect.addEventListener('change', (evt) => {
+        state.embedHeight = evt.target.value;
+        updateEmbedModalOutput();
+      });
+      document.getElementById('copy-embed-btn').addEventListener('click', () => {
+        copyToClipboard(dom.embedCodeOutput.value);
+      });
+      document.getElementById('copy-url-btn').addEventListener('click', () => {
+        copyToClipboard(dom.embedUrlPreview.textContent);
+      });
+
+      // Automatische iframe / embed-detectie & URL-parameters
+      function init() {
+        const params = new URLSearchParams(window.location.search);
+        let inIframe = false;
+        try {
+          inIframe = window.self !== window.top;
+        } catch (e) {
+          inIframe = true;
+        }
+        const isEmbed = inIframe || params.get('embed') === 'true';
+        if (isEmbed) {
+          document.body.classList.add('embed-mode');
+        }
+
+        selectColor('brown');
+        updateCompletionBadges();
+
+        const levelParam = params.get('level');
+        if (levelParam === '1') {
+          openLevel(1);
+        } else if (levelParam === '2') {
+          openLevel(2);
+        } else {
+          openMenu();
+        }
+      }
+
+      // Exporteer pure testfuncties op window voor optionele verificatie
+      window.__ElektroSim = { simulateCircuit, evaluateCircuit };
+
+      init();
+    })();
+  </script>
+</body>
+</html>
