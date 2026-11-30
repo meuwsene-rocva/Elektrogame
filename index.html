@@ -141,7 +141,7 @@
             <span class="font-extrabold text-sm sm:text-base tracking-tight text-[#1B1918]">ROC van Amsterdam</span>
             <span class="hidden sm:inline-block text-[11px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">NEN 1010</span>
           </div>
-          <p class="text-xs text-slate-500 font-medium">ElektroSchakel Simulator · 8 Levels</p>
+          <p id="brand-subtitle" class="text-xs text-slate-500 font-medium">ElektroSchakel Simulator · 8 Levels</p>
         </div>
       </button>
 
@@ -151,7 +151,7 @@
           Keuzemenu
         </button>
 
-        <div class="inline-flex items-center bg-[#F4F5F7] rounded-lg border border-slate-200 p-0.5">
+        <div id="header-level-switcher" class="inline-flex items-center bg-[#F4F5F7] rounded-lg border border-slate-200 p-0.5">
           <button id="prev-level-btn" type="button" title="Vorig level" aria-label="Vorig level" class="px-2 py-1 rounded-md text-slate-600 hover:bg-white hover:text-[#1B1918] disabled:opacity-35 disabled:cursor-not-allowed text-sm font-bold transition-colors">‹</button>
           <select id="header-level-select" aria-label="Kies level" class="bg-transparent text-xs sm:text-sm font-semibold text-[#1B1918] px-2 py-1 focus:outline-none cursor-pointer">
             <!-- Dynamisch gevuld -->
@@ -504,6 +504,7 @@
       /* ============================================================
          1. CONFIGURATIE & 8 LEVELS (NEN 1010)
       ============================================================ */
+      const LOCKED_LEVEL = null; // null = alle 8 levels; 1..8 = losse Canvas-oefening
       const SVG_NS = 'http://www.w3.org/2000/svg';
 
       const WIRE_COLORS = {
@@ -2213,7 +2214,7 @@
           dom.inspectionMessage.className = 'text-xs sm:text-sm mt-0.5 leading-relaxed text-emerald-900';
           dom.inspectionMessage.textContent = result.message;
 
-          if (levelId < 8) {
+          if (!LOCKED_LEVEL && levelId < 8) {
             const nextBtn = document.createElement('button');
             nextBtn.type = 'button';
             nextBtn.className = 'px-3.5 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white text-xs font-bold transition-colors shadow-sm whitespace-nowrap';
@@ -2299,6 +2300,7 @@
       }
 
       function openMenu() {
+        if (LOCKED_LEVEL) return;
         cancelDrawing();
         state.view = 'menu';
         dom.viewMenu.classList.remove('hidden');
@@ -2355,9 +2357,10 @@
       function updateEmbedModalOutput() {
         const base = getBaseEmbedUrl();
         const params = new URLSearchParams({ embed: 'true' });
-        if (state.embedLevel !== 'menu') params.set('level', state.embedLevel);
+        if (!LOCKED_LEVEL && state.embedLevel !== 'menu') params.set('level', state.embedLevel);
         const url = `${base}?${params.toString()}`;
-        const label = state.embedLevel === 'menu' ? 'Keuzemenu' : `Level ${state.embedLevel} - ${LEVELS[state.embedLevel].title}`;
+        const activeLvl = LOCKED_LEVEL ? String(LOCKED_LEVEL) : state.embedLevel;
+        const label = activeLvl === 'menu' ? 'Keuzemenu' : `Level ${activeLvl} - ${LEVELS[activeLvl].title}`;
         dom.embedCodeOutput.value = `<iframe src="${url}" width="100%" height="${state.embedHeight}" style="border: 1px solid #e2e8f0; border-radius: 12px; background: #F4F5F7;" loading="lazy" allow="fullscreen" title="ROC van Amsterdam - ElektroSchakel Simulator (${label})"></iframe>`;
         dom.embedUrlPreview.textContent = url;
       }
@@ -2433,8 +2436,9 @@
       });
 
       document.getElementById('open-embed-btn').addEventListener('click', () => {
-        state.embedLevel = state.view === 'game' ? String(state.currentLevel) : 'menu';
+        state.embedLevel = LOCKED_LEVEL ? String(LOCKED_LEVEL) : (state.view === 'game' ? String(state.currentLevel) : 'menu');
         dom.embedLevelSelect.value = state.embedLevel;
+        dom.embedLevelSelect.disabled = Boolean(LOCKED_LEVEL);
         updateEmbedModalOutput();
         dom.embedModal.classList.remove('hidden');
       });
@@ -2458,12 +2462,24 @@
         renderMenuCards();
         populateHeaderSelect();
 
+        if (LOCKED_LEVEL && LEVELS[LOCKED_LEVEL]) {
+          dom.navMenuBtn.classList.add('hidden');
+          const switcher = document.getElementById('header-level-switcher');
+          if (switcher) switcher.classList.add('hidden');
+          const brandSub = document.getElementById('brand-subtitle');
+          if (brandSub) brandSub.textContent = `Oefening ${LOCKED_LEVEL} · ${LEVELS[LOCKED_LEVEL].title}`;
+          const brandBtn = document.getElementById('brand-home-btn');
+          if (brandBtn) brandBtn.classList.add('cursor-default');
+          openLevel(LOCKED_LEVEL);
+          return;
+        }
+
         const lvl = Number(params.get('level'));
         if (LEVELS[lvl]) openLevel(lvl);
         else openMenu();
       }
 
-      window.__ElektroSim = { simulateCircuit, evaluateCircuit, LEVELS };
+      window.__ElektroSim = { simulateCircuit, evaluateCircuit, LEVELS, LOCKED_LEVEL };
       init();
     })();
   </script>
