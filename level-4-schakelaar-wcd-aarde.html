@@ -1,0 +1,2487 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oefening 4: Schakelaar + WCD met Randaarde — ROC van Amsterdam (NEN 1010)</title>
+  <meta name="description" content="Interactieve NEN 1010 ElektroSchakel Simulator van het ROC van Amsterdam voor MBO-studenten Elektrotechniek met 8 oplopende praktijklevels." />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+          },
+          colors: {
+            roc: {
+              red: '#ED1A3B',
+              redHover: '#c8102e',
+              dark: '#1B1918',
+              bg: '#F4F5F7',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --roc-red: #ED1A3B;
+      --roc-red-hover: #c8102e;
+      --roc-dark: #1B1918;
+      --roc-bg: #F4F5F7;
+    }
+
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--roc-bg);
+      color: var(--roc-dark);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Kortsluiting shake-animatie */
+    @keyframes boardShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      12% { transform: translate3d(-8px, -2px, 0) rotate(-0.35deg); }
+      25% { transform: translate3d(8px, 2px, 0) rotate(0.35deg); }
+      37% { transform: translate3d(-7px, 2px, 0) rotate(-0.25deg); }
+      50% { transform: translate3d(7px, -2px, 0) rotate(0.25deg); }
+      65% { transform: translate3d(-4px, 1px, 0); }
+      80% { transform: translate3d(4px, -1px, 0); }
+    }
+    .animate-shake {
+      animation: boardShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    /* Terminal pulse when selected as wire start */
+    @keyframes terminalPulse {
+      0% { transform: scale(1); opacity: 0.9; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .terminal-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: terminalPulse 1.25s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    }
+
+    /* Geel/groen gestreept patroon voor PE-knop */
+    .pe-swatch {
+      background: repeating-linear-gradient(
+        -45deg,
+        #16a34a 0px,
+        #16a34a 4px,
+        #facc15 4px,
+        #facc15 8px
+      );
+    }
+
+    .wire-group { cursor: pointer; }
+    .wire-group .wire-hover-halo { opacity: 0; transition: opacity 0.14s ease; }
+    .wire-group:hover .wire-hover-halo { opacity: 0.42; }
+    .wire-group:hover .wire-main { filter: brightness(1.08); }
+
+    .terminal-group { cursor: crosshair; }
+    .terminal-group .terminal-ring {
+      transition: transform 0.14s ease, stroke-width 0.14s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .terminal-group:hover .terminal-ring { transform: scale(1.18); }
+
+    .switch-interactive { cursor: pointer; }
+    .switch-interactive:hover .switch-housing-border { stroke: #ED1A3B; stroke-width: 2; }
+
+    .lamp-glow-layer { transition: opacity 0.22s ease; }
+    .lamp-bulb-glass { transition: fill 0.22s ease, filter 0.22s ease; }
+    .lamp-on-filter {
+      filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.92)) drop-shadow(0 0 36px rgba(245, 158, 11, 0.55));
+    }
+
+    #circuit-svg {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    body.embed-mode .hide-in-embed { display: none !important; }
+    body.embed-mode #app-shell { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    body.embed-mode #main-header-inner { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+
+    @keyframes bannerSlideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .banner-enter { animation: bannerSlideIn 0.2s ease-out both; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#F4F5F7] text-[#1B1918]">
+  <!-- ROC van Amsterdam Rode Accentbalk bovenaan -->
+  <div class="w-full h-1.5 bg-[#ED1A3B] shrink-0" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200/90 sticky top-0 z-30 shadow-sm">
+    <div id="main-header-inner" class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / ROC Logo -->
+      <button id="brand-home-btn" type="button" class="flex items-center gap-3 text-left group focus:outline-none">
+        <div class="flex items-center justify-center bg-[#ED1A3B] text-white rounded-md px-2 py-1.5 shadow-sm group-hover:bg-[#c8102e] transition-colors" aria-hidden="true">
+          <span class="font-extrabold text-xs tracking-[0.18em] leading-none pl-[0.18em]">✕✕✕</span>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-sm sm:text-base tracking-tight text-[#1B1918]">ROC van Amsterdam</span>
+            <span class="hidden sm:inline-block text-[11px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">NEN 1010</span>
+          </div>
+          <p id="brand-subtitle" class="text-xs text-slate-500 font-medium">ElektroSchakel Simulator · 8 Levels</p>
+        </div>
+      </button>
+
+      <!-- Navigation & Embed -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="nav-menu-btn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-[#F4F5F7] hover:bg-slate-200/70 text-xs sm:text-sm font-semibold text-[#1B1918] transition-colors">
+          Keuzemenu
+        </button>
+
+        <div id="header-level-switcher" class="inline-flex items-center bg-[#F4F5F7] rounded-lg border border-slate-200 p-0.5">
+          <button id="prev-level-btn" type="button" title="Vorig level" aria-label="Vorig level" class="px-2 py-1 rounded-md text-slate-600 hover:bg-white hover:text-[#1B1918] disabled:opacity-35 disabled:cursor-not-allowed text-sm font-bold transition-colors">‹</button>
+          <select id="header-level-select" aria-label="Kies level" class="bg-transparent text-xs sm:text-sm font-semibold text-[#1B1918] px-2 py-1 focus:outline-none cursor-pointer">
+            <!-- Dynamisch gevuld -->
+          </select>
+          <button id="next-level-btn" type="button" title="Volgend level" aria-label="Volgend level" class="px-2 py-1 rounded-md text-slate-600 hover:bg-white hover:text-[#1B1918] disabled:opacity-35 disabled:cursor-not-allowed text-sm font-bold transition-colors">›</button>
+        </div>
+
+        <button id="sound-toggle-btn" type="button" title="Geluid aan/uit" aria-label="Geluid aan of uit" class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#1B1918] hover:border-slate-300 transition-colors">
+          <svg id="sound-icon-on" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <svg id="sound-icon-off" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+
+        <button id="open-embed-btn" type="button" class="hide-in-embed inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[#1B1918] text-xs sm:text-sm font-semibold hover:border-[#ED1A3B] hover:text-[#ED1A3B] transition-colors shadow-sm">
+          <span class="font-mono text-xs font-bold text-[#ED1A3B]">&lt;/&gt;</span>
+          <span>Embed</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="app-shell" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+
+    <!-- ==================== VIEW 1: KEUZEMENU ==================== -->
+    <section id="view-menu" class="space-y-5">
+      <div class="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="max-w-2xl">
+            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ED1A3B] mb-1.5">
+              <span>✕ ✕ ✕</span>
+              <span>MBO Elektrotechniek · Praktijkleertraject NEN 1010</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1B1918]">
+              ElektroSchakel Simulator
+            </h1>
+            <p class="mt-1.5 text-sm text-slate-600 leading-relaxed">
+              Bouw stap voor stap van een enkelvoudige schakeling tot kruisschakeling, centraaldoos met lasklemmen, impulsrelais en storingzoeken. Alle schakelingen worden live gesimuleerd en gekeurd volgens <strong class="font-semibold text-[#1B1918]">NEN 1010</strong>.
+            </p>
+            <!-- Voortgangsbalk -->
+            <div class="mt-4 flex items-center gap-3 max-w-md">
+              <div class="flex-1 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                <div id="menu-progress-bar" class="h-full bg-[#ED1A3B] rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <span id="menu-progress-text" class="text-xs font-bold text-[#1B1918] whitespace-nowrap">0 / 8 behaald</span>
+            </div>
+          </div>
+
+          <!-- NEN 1010 Draadkleuren -->
+          <div class="bg-[#F4F5F7] rounded-lg border border-slate-200 p-3.5 shrink-0 min-w-[260px]">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Draadkleuren NEN 1010</p>
+            <ul class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 text-xs font-medium text-[#1B1918]">
+              <li class="flex items-center gap-2"><span class="w-6 h-2.5 rounded-full bg-[#8B4513] shrink-0"></span><span><strong>Bruin</strong> — Fasedraad (L)</span></li>
+              <li class="flex items-center gap-2"><span class="w-6 h-2.5 rounded-full bg-[#2563eb] shrink-0"></span><span><strong>Blauw</strong> — Nuldraad (N)</span></li>
+              <li class="flex items-center gap-2"><span class="w-6 h-2.5 rounded-full bg-[#1B1918] shrink-0"></span><span><strong>Zwart</strong> — Schakeldraad (T)</span></li>
+              <li class="flex items-center gap-2"><span class="w-6 h-2.5 rounded-full pe-swatch shrink-0 border border-emerald-700/30"></span><span><strong>Geel/Groen</strong> — Aarde (PE)</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 Level Cards Grid -->
+      <div id="menu-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Dynamisch gerenderd -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: SIMULATOR ==================== -->
+    <section id="view-game" class="hidden space-y-3">
+      <!-- Level Header + Live Status -->
+      <div class="bg-white rounded-xl border border-slate-200/90 px-4 sm:px-5 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="level-pill" class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#1B1918] text-white uppercase tracking-wide">LEVEL 1</span>
+            <span id="level-tier-pill" class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">Basis</span>
+            <h1 id="level-title" class="text-base sm:text-lg font-extrabold text-[#1B1918] tracking-tight">Enkelvoudige Schakeling</h1>
+          </div>
+          <p id="level-subtitle" class="text-xs sm:text-sm text-slate-600 mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <div id="live-status-pill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+            <span id="live-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span id="live-status-text">Lamp UIT</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+            <span id="wire-count-label">0 draden</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kortsluiting / Aardsluiting Alert Banner -->
+      <div id="short-circuit-banner" class="hidden banner-enter bg-red-50 border border-red-200 border-l-4 border-l-[#ED1A3B] rounded-lg px-4 py-3 flex items-start gap-3 shadow-sm" role="alert">
+        <div class="w-7 h-7 rounded-full bg-[#ED1A3B] text-white flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="flex-1 text-sm">
+          <p id="short-circuit-title" class="font-bold text-red-900">KORTSLUITING GEDETECTEERD! Installatieautomaat (B16) uitgeschakeld.</p>
+          <p id="short-circuit-desc" class="text-red-800/90 text-xs sm:text-sm mt-0.5">
+            Fase (L) en Nul (N) zijn rechtstreeks met elkaar verbonden zonder verbruiker ertussen. Klik op een draad om deze te verwijderen.
+          </p>
+        </div>
+      </div>
+
+      <!-- Keuring Feedback Banner -->
+      <div id="inspection-banner" class="hidden banner-enter rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm" role="status">
+        <div class="flex items-start gap-3">
+          <div id="inspection-icon" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm"></div>
+          <div>
+            <p id="inspection-title" class="font-bold text-sm"></p>
+            <p id="inspection-message" class="text-xs sm:text-sm mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+        <div id="inspection-actions" class="flex items-center gap-2 shrink-0"></div>
+      </div>
+
+      <!-- Main Workbench Card -->
+      <div id="workbench-card" class="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <!-- Toolbar -->
+        <div class="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2.5">
+          <!-- Wire Color Selector -->
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2" role="radiogroup" aria-label="Kies draadkleur volgens NEN 1010">
+            <button id="wire-btn-brown" type="button" data-color="brown" class="wire-color-btn inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-3.5 h-3.5 rounded-full bg-[#8B4513] ring-2 ring-offset-1 ring-[#8B4513]/30 shrink-0"></span>
+              <span>Fase (L)</span>
+              <kbd class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">1</kbd>
+            </button>
+
+            <button id="wire-btn-blue" type="button" data-color="blue" class="wire-color-btn inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-3.5 h-3.5 rounded-full bg-[#2563eb] ring-2 ring-offset-1 ring-[#2563eb]/30 shrink-0"></span>
+              <span>Nul (N)</span>
+              <kbd class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">2</kbd>
+            </button>
+
+            <button id="wire-btn-black" type="button" data-color="black" class="wire-color-btn inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-3.5 h-3.5 rounded-full bg-[#1B1918] ring-2 ring-offset-1 ring-[#1B1918]/30 shrink-0"></span>
+              <span>Schakeldraad (T)</span>
+              <kbd class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">3</kbd>
+            </button>
+
+            <button id="wire-btn-pe" type="button" data-color="pe" class="wire-color-btn hidden inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border-2 text-xs sm:text-sm font-semibold transition-all bg-white">
+              <span class="w-3.5 h-3.5 rounded-full pe-swatch ring-2 ring-offset-1 ring-emerald-600/30 shrink-0"></span>
+              <span>Aarde (PE)</span>
+              <kbd class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">4</kbd>
+            </button>
+          </div>
+
+          <!-- Action Controls -->
+          <div class="flex items-center gap-1.5 sm:gap-2 ml-auto">
+            <button id="reset-fault-btn" type="button" title="Herlaad oorspronkelijke storing" class="hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition-colors">
+              <span>Herlaad storing</span>
+            </button>
+
+            <button id="undo-btn" type="button" title="Laatste draad ongedaan maken (Ctrl+Z)" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 hover:text-[#1B1918] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 010 10H9M3 10l4-4m-4 4l4 4" />
+              </svg>
+              <span class="hidden sm:inline">Ongedaan</span>
+            </button>
+
+            <button id="clear-btn" type="button" title="Alle draden wissen" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-red-50 hover:border-red-300 hover:text-[#ED1A3B] transition-colors">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              <span>Wissen</span>
+            </button>
+
+            <button id="check-btn" type="button" class="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-sm transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Controleer Schakeling</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SVG Drawing Board Container -->
+        <div id="board-wrapper" class="relative bg-[#F8FAFC] p-2 sm:p-3">
+          <svg id="circuit-svg" viewBox="0 0 900 460" class="w-full h-auto block rounded-lg border border-slate-200/90 bg-[#F8FAFC]" role="img" aria-label="Elektrisch schakelbord tekenoppervlak">
+            <defs>
+              <!-- Technische blauwdruk-rasterachtergrond -->
+              <pattern id="blueprint-minor" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#DCE6F2" stroke-width="0.7" />
+              </pattern>
+              <pattern id="blueprint-major" width="100" height="100" patternUnits="userSpaceOnUse">
+                <rect width="100" height="100" fill="url(#blueprint-minor)" />
+                <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#C5D5E8" stroke-width="1.15" />
+              </pattern>
+
+              <!-- Lamp radiale gloed gradiënt -->
+              <radialGradient id="lamp-glow-grad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.95" />
+                <stop offset="38%" stop-color="#FACC15" stop-opacity="0.55" />
+                <stop offset="72%" stop-color="#F59E0B" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="lamp-bulb-on-grad" cx="42%" cy="35%" r="60%">
+                <stop offset="0%" stop-color="#FFFBEB" />
+                <stop offset="45%" stop-color="#FEF08A" />
+                <stop offset="100%" stop-color="#FACC15" />
+              </radialGradient>
+              <radialGradient id="lamp-bulb-off-grad" cx="38%" cy="32%" r="65%">
+                <stop offset="0%" stop-color="#FFFFFF" />
+                <stop offset="65%" stop-color="#F1F5F9" />
+                <stop offset="100%" stop-color="#E2E8F0" />
+              </radialGradient>
+
+              <filter id="card-shadow" x="-10%" y="-10%" width="125%" height="125%">
+                <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1B1918" flood-opacity="0.08" />
+              </filter>
+            </defs>
+
+            <!-- Blauwdruk achtergrond -->
+            <rect x="0" y="0" width="900" height="460" fill="#F6F9FC" />
+            <rect x="0" y="0" width="900" height="460" fill="url(#blueprint-major)" />
+
+            <!-- Subtiel ROCvA ✕✕✕ watermerk -->
+            <g opacity="0.055" pointer-events="none">
+              <text x="450" y="226" text-anchor="middle" font-size="60" font-weight="800" letter-spacing="6" fill="#1B1918">ROCvA ✕✕✕</text>
+              <text x="450" y="248" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="4" fill="#1B1918">ELEKTROTECHNIEK · NEN 1010</text>
+            </g>
+
+            <!-- Gestippelde zone bovenaan: CENTRAALDOOS / PLAFOND -->
+            <g pointer-events="none">
+              <rect x="220" y="16" width="660" height="166" rx="12" fill="#FFFFFF" fill-opacity="0.48" stroke="#64748B" stroke-width="1.6" stroke-dasharray="7 5" />
+              <rect x="236" y="8" width="188" height="18" rx="4" fill="#EFF4FA" stroke="#CBD5E1" stroke-width="1" />
+              <text x="330" y="20.5" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#475569">CENTRAALDOOS / PLAFOND</text>
+            </g>
+
+            <g pointer-events="none">
+              <text x="878" y="448" text-anchor="end" font-size="10" font-weight="600" letter-spacing="1" fill="#94A3B8">WANDZONE · SCHAKELMATERIAAL</text>
+            </g>
+
+            <!-- Dynamische lagen -->
+            <g id="layer-components"></g>
+            <g id="layer-wires"></g>
+            <g id="layer-preview" pointer-events="none"></g>
+            <g id="layer-terminals"></g>
+          </svg>
+        </div>
+
+        <!-- Compact instruction bar -->
+        <div class="px-4 py-2.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span><strong class="text-[#1B1918]">Bedraden:</strong> klik op 2 klemmen (of sleep)</span>
+            <span><strong class="text-[#1B1918]">Verwijderen:</strong> klik op een draad</span>
+            <span><strong class="text-[#1B1918]">Testen:</strong> klik op schakelaar of pulsdrukker</span>
+          </div>
+          <span id="active-tool-hint" class="font-semibold text-[#8B4513]">Actief: Bruin — Fasedraad (L)</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer (automatisch verborgen in iframe / embed-modus) -->
+  <footer class="hide-in-embed bg-white border-t border-slate-200 mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-extrabold text-[#ED1A3B] tracking-widest">✕✕✕</span>
+        <span class="font-semibold text-[#1B1918]">ROC van Amsterdam</span>
+        <span>·</span>
+        <span>ElektroSchakel Simulator (NEN 1010 · 8 Levels)</span>
+      </div>
+      <div>
+        <span>Geschikt voor GitHub Pages &amp; ELO-integratie (Canvas, itslearning, Moodle)</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== EMBED MODAL ==================== -->
+  <div id="embed-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B1918]/55 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden">
+      <div class="h-1 bg-[#ED1A3B]"></div>
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-1 rounded bg-red-50 text-[#ED1A3B] font-mono text-xs font-bold border border-red-100">&lt;/&gt;</span>
+          <h2 id="embed-modal-title" class="text-base font-bold text-[#1B1918]">Insluiten in ELO (Canvas, itslearning, Moodle)</h2>
+        </div>
+        <button id="close-embed-btn" type="button" aria-label="Sluiten" class="p-1.5 rounded-lg text-slate-400 hover:text-[#1B1918] hover:bg-slate-100 transition-colors">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <p class="text-xs sm:text-sm text-slate-600">
+          Kies op welk scherm studenten direct starten. In een iframe worden de footer en Embed-knop automatisch verborgen voor een compacte ELO-weergave.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="embed-level-select" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Startweergave</label>
+            <select id="embed-level-select" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-[#1B1918] focus:outline-none focus:border-[#ED1A3B]">
+              <option value="menu">Keuzemenu (?embed=true)</option>
+              <option value="1">Level 1 — Enkelvoudige schakeling</option>
+              <option value="2">Level 2 — Wisselschakeling</option>
+              <option value="3">Level 3 — Serieschakeling</option>
+              <option value="4">Level 4 — Schakelaar + WCD (PE)</option>
+              <option value="5">Level 5 — Kruisschakeling</option>
+              <option value="6">Level 6 — Centraaldoos (Wago)</option>
+              <option value="7">Level 7 — Impulsrelais (Eltako)</option>
+              <option value="8">Level 8 — Storingzoeken</option>
+            </select>
+          </div>
+          <div>
+            <label for="embed-height-select" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Iframe-hoogte</label>
+            <select id="embed-height-select" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-[#1B1918] focus:outline-none focus:border-[#ED1A3B]">
+              <option value="650">650 px (Compact)</option>
+              <option value="740" selected>740 px (Aanbevolen)</option>
+              <option value="820">820 px (Ruim)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="embed-code-output" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">HTML &lt;iframe&gt;-code</label>
+          <textarea id="embed-code-output" readonly rows="4" class="w-full font-mono text-xs bg-[#F4F5F7] text-[#1B1918] border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-[#ED1A3B] resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <span id="embed-url-preview" class="text-xs font-mono text-slate-600 truncate"></span>
+          <button id="copy-url-btn" type="button" class="text-xs font-semibold text-[#ED1A3B] hover:text-[#c8102e] shrink-0">Kopieer link</button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <span id="copy-feedback" class="text-xs font-semibold text-emerald-700 opacity-0 transition-opacity">✓ Gekopieerd naar klembord!</span>
+        <div class="flex items-center gap-2">
+          <button id="cancel-embed-btn" type="button" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors">Sluiten</button>
+          <button id="copy-embed-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white text-xs sm:text-sm font-bold transition-colors shadow-sm">
+            <span>Kopieer iframe-code</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INLINE JAVASCRIPT ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ============================================================
+         1. CONFIGURATIE & 8 LEVELS (NEN 1010)
+      ============================================================ */
+      const LOCKED_LEVEL = 4; // Alleen oefening 4 (Canvas embed)
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      const WIRE_COLORS = {
+        brown: { hex: '#8B4513', name: 'Bruin',      role: 'Fasedraad (L)',         short: 'L' },
+        blue:  { hex: '#2563eb', name: 'Blauw',      role: 'Nuldraad (N)',          short: 'N' },
+        black: { hex: '#1B1918', name: 'Zwart',      role: 'Schakeldraad (T)',      short: 'T' },
+        pe:    { hex: '#16a34a', name: 'Geel/Groen', role: 'Beschermingsleiding (PE)', short: 'PE', striped: '#facc15' },
+      };
+
+      const LEVEL_ORDER = [1, 2, 3, 4, 5, 6, 7, 8];
+
+      const LEVELS = {
+        1: {
+          id: 1,
+          tier: 'Basis',
+          tierColor: 'bg-slate-100 text-slate-700 border-slate-200',
+          wireHint: '3 draden',
+          hasPE: false,
+          title: 'Enkelvoudige Schakeling',
+          shortDesc: '1 lamp (E1) bedienen met 1 enkelpolige schakelaar (S1).',
+          subtitle: 'Sluit lamp (E1) en schakelaar (S1) aan volgens NEN 1010: bruin naar L (P), zwart van 1 naar L\', blauw direct naar N.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 554, cy: 78, boxX: 462, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N: { id: 'supply_N', x: 182, y: 74,  label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            supply_L: { id: 'supply_L', x: 182, y: 134, label: 'L',     labelPos: 'left',  accent: '#8B4513' },
+            lamp_N:   { id: 'lamp_N',   x: 506, y: 148, label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:   { id: 'lamp_L',   x: 602, y: 148, label: "L'",    labelPos: 'right', accent: '#1B1918' },
+            s1_P:     { id: 's1_P',     x: 466, y: 332, label: 'L (P)', labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:     { id: 's1_1',     x: 642, y: 332, label: '1',     labelPos: 'top',   accent: '#1B1918' },
+          },
+          switches: [
+            { id: 's1', type: 'single', label: 'S1', x: 438, y: 244, w: 232, h: 178 },
+          ],
+          initialSwitchState: { s1: 0 },
+          initialWires: [],
+        },
+
+        2: {
+          id: 2,
+          tier: 'Basis+',
+          tierColor: 'bg-slate-100 text-slate-700 border-slate-200',
+          wireHint: '5 draden',
+          hasPE: false,
+          title: 'Wisselschakeling (Hotelschakeling)',
+          shortDesc: '1 lamp (E1) bedienen vanaf twee plekken met S1 en S2.',
+          subtitle: 'Bruin op moedercontact P, twee zwarte wisseldraden tussen 1 & 2 van S1 en S2, zwart van P naar L\', blauw direct naar N.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 554, cy: 78, boxX: 462, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N: { id: 'supply_N', x: 182, y: 74,  label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            supply_L: { id: 'supply_L', x: 182, y: 134, label: 'L',  labelPos: 'left',  accent: '#8B4513' },
+            lamp_N:   { id: 'lamp_N',   x: 506, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:   { id: 'lamp_L',   x: 602, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918' },
+            s1_P:     { id: 's1_P',     x: 210, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:     { id: 's1_1',     x: 372, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s1_2:     { id: 's1_2',     x: 372, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s2_1:     { id: 's2_1',     x: 560, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s2_2:     { id: 's2_2',     x: 560, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s2_P:     { id: 's2_P',     x: 722, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+          },
+          switches: [
+            { id: 's1', type: 'changeover-left',  label: 'S1', x: 184, y: 242, w: 214, h: 182 },
+            { id: 's2', type: 'changeover-right', label: 'S2', x: 534, y: 242, w: 214, h: 182 },
+          ],
+          initialSwitchState: { s1: 1, s2: 1 },
+          initialWires: [],
+        },
+
+        3: {
+          id: 3,
+          tier: 'Gemiddeld',
+          tierColor: 'bg-blue-50 text-blue-700 border-blue-200',
+          wireHint: '5 draden',
+          hasPE: false,
+          title: 'Serieschakeling (Dubbele schakelaar)',
+          shortDesc: '2 lampen (E1 & E2) onafhankelijk schakelen met dubbele schakelaar S1.',
+          subtitle: 'Sluit bruin aan op gezamenlijk moedercontact L (P), schakel E1 en E2 elk met een zwarte schakeldraad en lus blauw (N) door naar beide lampen.',
+          lamps: [
+            { id: 'lamp1', label: 'LAMP (E1)', cx: 382, cy: 78, boxX: 294, nId: 'lamp1_N', lId: 'lamp1_L' },
+            { id: 'lamp2', label: 'LAMP (E2)', cx: 704, cy: 78, boxX: 616, nId: 'lamp2_N', lId: 'lamp2_L' },
+          ],
+          wcds: [],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N: { id: 'supply_N', x: 182, y: 74,  label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            supply_L: { id: 'supply_L', x: 182, y: 134, label: 'L',     labelPos: 'left',  accent: '#8B4513' },
+            lamp1_N:  { id: 'lamp1_N',  x: 336, y: 148, label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            lamp1_L:  { id: 'lamp1_L',  x: 428, y: 148, label: "L'",    labelPos: 'right', accent: '#1B1918' },
+            lamp2_N:  { id: 'lamp2_N',  x: 658, y: 148, label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            lamp2_L:  { id: 'lamp2_L',  x: 750, y: 148, label: "L'",    labelPos: 'right', accent: '#1B1918' },
+            s1_P:     { id: 's1_P',     x: 392, y: 332, label: 'L (P)', labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:     { id: 's1_1',     x: 644, y: 298, label: '1',     labelPos: 'top',   accent: '#1B1918' },
+            s1_2:     { id: 's1_2',     x: 644, y: 368, label: '2',     labelPos: 'top',   accent: '#1B1918' },
+          },
+          switches: [
+            { id: 's1', type: 'series', label: 'S1', x: 356, y: 234, w: 320, h: 192 },
+          ],
+          initialSwitchState: { s1a: 0, s1b: 0 },
+          initialWires: [],
+        },
+
+        4: {
+          id: 4,
+          tier: 'Gemiddeld',
+          tierColor: 'bg-blue-50 text-blue-700 border-blue-200',
+          wireHint: '6 draden · PE',
+          hasPE: true,
+          title: 'Schakelaar + WCD met Randaarde',
+          shortDesc: 'Lamp schakelen én een geaarde wandcontactdoos (230V + PE) permanent voeden.',
+          subtitle: 'Verbind de permanente bruine fase (L), blauwe nul (N) en geel/groene aarde (PE) met de WCD. De WCD moet 230V houden als de lamp UIT staat!',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 554, cy: 78, boxX: 462, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [{ id: 'wcd', label: 'WCD (230V · PE)', x: 520, y: 244, w: 236, h: 180, lId: 'wcd_L', peId: 'wcd_PE', nId: 'wcd_N' }],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N:  { id: 'supply_N',  x: 182, y: 72,  label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            supply_L:  { id: 'supply_L',  x: 182, y: 126, label: 'L',     labelPos: 'left',  accent: '#8B4513' },
+            supply_PE: { id: 'supply_PE', x: 182, y: 178, label: 'PE',    labelPos: 'left',  accent: '#16a34a' },
+            lamp_N:    { id: 'lamp_N',    x: 506, y: 148, label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:    { id: 'lamp_L',    x: 602, y: 148, label: "L'",    labelPos: 'right', accent: '#1B1918' },
+            s1_P:      { id: 's1_P',      x: 204, y: 334, label: 'L (P)', labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:      { id: 's1_1',      x: 378, y: 334, label: '1',     labelPos: 'top',   accent: '#1B1918' },
+            wcd_L:     { id: 'wcd_L',     x: 558, y: 298, label: 'L',     labelPos: 'top',   accent: '#8B4513' },
+            wcd_PE:    { id: 'wcd_PE',    x: 638, y: 298, label: 'PE',    labelPos: 'top',   accent: '#16a34a' },
+            wcd_N:     { id: 'wcd_N',     x: 718, y: 298, label: 'N',     labelPos: 'top',   accent: '#2563eb' },
+          },
+          switches: [
+            { id: 's1', type: 'single', label: 'S1', x: 174, y: 244, w: 234, h: 180 },
+          ],
+          initialSwitchState: { s1: 0 },
+          initialWires: [],
+        },
+
+        5: {
+          id: 5,
+          tier: 'Gevorderd',
+          tierColor: 'bg-amber-50 text-amber-800 border-amber-200',
+          wireHint: '7 draden',
+          hasPE: false,
+          title: 'Kruisschakeling (3 bedieningspunten)',
+          shortDesc: 'Lamp E1 schakelen vanaf 3 plekken met 2 wisselschakelaars en 1 kruisschakelaar.',
+          subtitle: 'Plaats kruisschakelaar S2 tussen wisselschakelaars S1 en S3 met 4 zwarte wisseldraden (1↔1, 2↔2 en 3↔1, 4↔2). Alle 3 schakelaars moeten de lamp altijd kunnen schakelen.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 554, cy: 78, boxX: 462, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N: { id: 'supply_N', x: 182, y: 74,  label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            supply_L: { id: 'supply_L', x: 182, y: 134, label: 'L',  labelPos: 'left',  accent: '#8B4513' },
+            lamp_N:   { id: 'lamp_N',   x: 506, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:   { id: 'lamp_L',   x: 602, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918' },
+            // S1 (Wissel links)
+            s1_P:     { id: 's1_P',     x: 68,  y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:     { id: 's1_1',     x: 224, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s1_2:     { id: 's1_2',     x: 224, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            // S2 (Kruisschakelaar midden)
+            s2_1:     { id: 's2_1',     x: 362, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s2_2:     { id: 's2_2',     x: 362, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s2_3:     { id: 's2_3',     x: 536, y: 304, label: '3',  labelPos: 'top',   accent: '#1B1918' },
+            s2_4:     { id: 's2_4',     x: 536, y: 368, label: '4',  labelPos: 'top',   accent: '#1B1918' },
+            // S3 (Wissel rechts)
+            s3_1:     { id: 's3_1',     x: 672, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s3_2:     { id: 's3_2',     x: 672, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s3_P:     { id: 's3_P',     x: 828, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+          },
+          switches: [
+            { id: 's1', type: 'changeover-left',  label: 'S1', x: 42,  y: 242, w: 208, h: 182 },
+            { id: 's2', type: 'intermediate',     label: 'S2', x: 336, y: 242, w: 226, h: 182 },
+            { id: 's3', type: 'changeover-right', label: 'S3', x: 646, y: 242, w: 208, h: 182 },
+          ],
+          initialSwitchState: { s1: 1, s2: 1, s3: 1 },
+          initialWires: [],
+        },
+
+        6: {
+          id: 6,
+          tier: 'Gevorderd',
+          tierColor: 'bg-amber-50 text-amber-800 border-amber-200',
+          wireHint: '9 draden · Wago',
+          hasPE: true,
+          title: 'Centraaldoos met Wago-lasklemmen',
+          shortDesc: 'Praktijkgetrouw verdelen via Wago-lasklemmen (L, N, PE) voor lamp + WCD.',
+          subtitle: 'Breng voeding L, N en PE eerst naar de juiste Wago-lasklem in de centraaldoos en tak daarvandaan netjes af naar schakelaar S1, lamp E1 en de geaarde WCD.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 742, cy: 78, boxX: 650, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [{ id: 'wcd', label: 'WCD (230V · PE)', x: 528, y: 246, w: 236, h: 178, lId: 'wcd_L', peId: 'wcd_PE', nId: 'wcd_N' }],
+          wagos: [
+            { id: 'wago_N',  label: 'WAGO N (Blauw)',  color: '#2563eb', x: 242, y: 36,  w: 162, h: 58, ports: ['wN1', 'wN2', 'wN3'] },
+            { id: 'wago_L',  label: 'WAGO L (Bruin)',  color: '#8B4513', x: 242, y: 112, w: 162, h: 58, ports: ['wL1', 'wL2', 'wL3'] },
+            { id: 'wago_PE', label: 'WAGO PE (Aarde)', color: '#16a34a', x: 432, y: 112, w: 126, h: 58, ports: ['wP1', 'wP2'] },
+          ],
+          relay: null,
+          terminals: {
+            supply_N:  { id: 'supply_N',  x: 182, y: 72,  label: 'N',     labelPos: 'left',  accent: '#2563eb' },
+            supply_L:  { id: 'supply_L',  x: 182, y: 126, label: 'L',     labelPos: 'left',  accent: '#8B4513' },
+            supply_PE: { id: 'supply_PE', x: 182, y: 178, label: 'PE',    labelPos: 'left',  accent: '#16a34a' },
+            // Wago N ports
+            wN1: { id: 'wN1', x: 274, y: 72, label: '', labelPos: 'top', accent: '#2563eb' },
+            wN2: { id: 'wN2', x: 323, y: 72, label: '', labelPos: 'top', accent: '#2563eb' },
+            wN3: { id: 'wN3', x: 372, y: 72, label: '', labelPos: 'top', accent: '#2563eb' },
+            // Wago L ports
+            wL1: { id: 'wL1', x: 274, y: 148, label: '', labelPos: 'top', accent: '#8B4513' },
+            wL2: { id: 'wL2', x: 323, y: 148, label: '', labelPos: 'top', accent: '#8B4513' },
+            wL3: { id: 'wL3', x: 372, y: 148, label: '', labelPos: 'top', accent: '#8B4513' },
+            // Wago PE ports
+            wP1: { id: 'wP1', x: 468, y: 148, label: '', labelPos: 'top', accent: '#16a34a' },
+            wP2: { id: 'wP2', x: 522, y: 148, label: '', labelPos: 'top', accent: '#16a34a' },
+            // Lamp E1
+            lamp_N: { id: 'lamp_N', x: 694, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            lamp_L: { id: 'lamp_L', x: 790, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918' },
+            // S1 & WCD
+            s1_P:   { id: 's1_P',   x: 204, y: 336, label: 'L (P)', labelPos: 'top', accent: '#ED1A3B' },
+            s1_1:   { id: 's1_1',   x: 378, y: 336, label: '1',     labelPos: 'top', accent: '#1B1918' },
+            wcd_L:  { id: 'wcd_L',  x: 566, y: 300, label: 'L',     labelPos: 'top', accent: '#8B4513' },
+            wcd_PE: { id: 'wcd_PE', x: 646, y: 300, label: 'PE',    labelPos: 'top', accent: '#16a34a' },
+            wcd_N:  { id: 'wcd_N',  x: 726, y: 300, label: 'N',     labelPos: 'top', accent: '#2563eb' },
+          },
+          switches: [
+            { id: 's1', type: 'single', label: 'S1', x: 174, y: 246, w: 234, h: 178 },
+          ],
+          initialSwitchState: { s1: 0 },
+          initialWires: [],
+        },
+
+        7: {
+          id: 7,
+          tier: 'Niveau 3/4',
+          tierColor: 'bg-red-50 text-[#ED1A3B] border-red-200',
+          wireHint: '8 draden · Relais',
+          hasPE: false,
+          title: 'Pulsdrukkers met Impulsrelais',
+          shortDesc: '2 pulsdrukkers (P1 & P2) parallel op een impulsrelais (K1) — stuur- vs. hoofdstroom.',
+          subtitle: 'Sluit P1 en P2 parallel aan op spoel A1 (zwart), nul (blauw) op A2 en lamp N, bruine fase op P1, P2 en contact 1 van K1, en schakeldraad van contact 2 naar lamp L\'.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 718, cy: 78, boxX: 626, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [],
+          wagos: [],
+          relay: { id: 'k1', label: 'IMPULSRELAIS (K1)', x: 246, y: 36, w: 274, h: 132, a1: 'k1_A1', a2: 'k1_A2', c1: 'k1_1', c2: 'k1_2' },
+          terminals: {
+            supply_N: { id: 'supply_N', x: 182, y: 74,  label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            supply_L: { id: 'supply_L', x: 182, y: 134, label: 'L',  labelPos: 'left',  accent: '#8B4513' },
+            // Impulsrelais K1
+            k1_A1:    { id: 'k1_A1',    x: 278, y: 144, label: 'A1', labelPos: 'top',   accent: '#1B1918' },
+            k1_A2:    { id: 'k1_A2',    x: 344, y: 144, label: 'A2', labelPos: 'top',   accent: '#2563eb' },
+            k1_1:     { id: 'k1_1',     x: 424, y: 144, label: '1',  labelPos: 'top',   accent: '#8B4513' },
+            k1_2:     { id: 'k1_2',     x: 492, y: 144, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            // Lamp E1
+            lamp_N:   { id: 'lamp_N',   x: 670, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:   { id: 'lamp_L',   x: 766, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918' },
+            // Pulsdrukkers P1 & P2
+            p1_1:     { id: 'p1_1',     x: 204, y: 334, label: 'L',  labelPos: 'top',   accent: '#8B4513' },
+            p1_2:     { id: 'p1_2',     x: 368, y: 334, label: 'T',  labelPos: 'top',   accent: '#1B1918' },
+            p2_1:     { id: 'p2_1',     x: 546, y: 334, label: 'L',  labelPos: 'top',   accent: '#8B4513' },
+            p2_2:     { id: 'p2_2',     x: 710, y: 334, label: 'T',  labelPos: 'top',   accent: '#1B1918' },
+          },
+          switches: [
+            { id: 'p1', type: 'pushbutton', label: 'P1', x: 174, y: 246, w: 224, h: 176 },
+            { id: 'p2', type: 'pushbutton', label: 'P2', x: 516, y: 246, w: 224, h: 176 },
+          ],
+          initialSwitchState: { k1: 0, p1Pressed: false, p2Pressed: false },
+          initialWires: [],
+        },
+
+        8: {
+          id: 8,
+          tier: 'Expert',
+          tierColor: 'bg-[#1B1918] text-white border-[#1B1918]',
+          wireHint: 'Storingzoeken',
+          hasPE: true,
+          isTroubleshooting: true,
+          title: 'Storingzoeken (NEN 1010 Foutopsporing)',
+          shortDesc: 'Spoor 5 fouten op in een foutief bedrade wisselschakeling + WCD en herstel ze.',
+          subtitle: 'Storingsmelding: "De hotelschakeling werkt niet goed, de WCD valt soms uit én is niet geaard!" Verwijder foute draden, vervang verkeerde kleuren en herstel alles volgens NEN 1010.',
+          lamps: [{ id: 'lamp', label: 'LAMP (E1)', cx: 554, cy: 78, boxX: 462, nId: 'lamp_N', lId: 'lamp_L' }],
+          wcds: [{ id: 'wcd', label: 'WCD (230V · PE)', x: 626, y: 242, w: 234, h: 182, lId: 'wcd_L', peId: 'wcd_PE', nId: 'wcd_N' }],
+          wagos: [],
+          relay: null,
+          terminals: {
+            supply_N:  { id: 'supply_N',  x: 182, y: 72,  label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            supply_L:  { id: 'supply_L',  x: 182, y: 126, label: 'L',  labelPos: 'left',  accent: '#8B4513' },
+            supply_PE: { id: 'supply_PE', x: 182, y: 178, label: 'PE', labelPos: 'left',  accent: '#16a34a' },
+            lamp_N:    { id: 'lamp_N',    x: 506, y: 148, label: 'N',  labelPos: 'left',  accent: '#2563eb' },
+            lamp_L:    { id: 'lamp_L',    x: 602, y: 148, label: "L'", labelPos: 'right', accent: '#1B1918' },
+            s1_P:      { id: 's1_P',      x: 62,  y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+            s1_1:      { id: 's1_1',      x: 218, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s1_2:      { id: 's1_2',      x: 218, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s2_1:      { id: 's2_1',      x: 356, y: 304, label: '1',  labelPos: 'top',   accent: '#1B1918' },
+            s2_2:      { id: 's2_2',      x: 356, y: 368, label: '2',  labelPos: 'top',   accent: '#1B1918' },
+            s2_P:      { id: 's2_P',      x: 512, y: 334, label: 'P',  labelPos: 'top',   accent: '#ED1A3B' },
+            wcd_L:     { id: 'wcd_L',     x: 664, y: 298, label: 'L',  labelPos: 'top',   accent: '#8B4513' },
+            wcd_PE:    { id: 'wcd_PE',    x: 744, y: 298, label: 'PE', labelPos: 'top',   accent: '#16a34a' },
+            wcd_N:     { id: 'wcd_N',     x: 824, y: 298, label: 'N',  labelPos: 'top',   accent: '#2563eb' },
+          },
+          switches: [
+            { id: 's1', type: 'changeover-left',  label: 'S1', x: 36,  y: 242, w: 208, h: 182 },
+            { id: 's2', type: 'changeover-right', label: 'S2', x: 330, y: 242, w: 208, h: 182 },
+          ],
+          initialSwitchState: { s1: 1, s2: 1 },
+          // 5 realistische fouten voorgeprogrammeerd:
+          // 1) Fase op s1_1 i.p.v. s1_P
+          // 2) s1_P naar s2_1 in bruin i.p.v. zwarte wisseldraad s1_1 <-> s2_1
+          // 3) Lampdraad s2_P -> lamp_L is bruin i.p.v. zwart
+          // 4) WCD gevoed vanaf geschakelde s2_P (zwart) i.p.v. permanente bruine fase L
+          // 5) Geel/groene PE-draad naar wcd_PE ontbreekt
+          initialWires: [
+            { id: 'f_1', from: 'supply_N', to: 'lamp_N', color: 'blue' },
+            { id: 'f_2', from: 'supply_N', to: 'wcd_N',  color: 'blue' },
+            { id: 'f_3', from: 'supply_L', to: 's1_1',   color: 'brown' },
+            { id: 'f_4', from: 's1_P',     to: 's2_1',   color: 'brown' },
+            { id: 'f_5', from: 's1_2',     to: 's2_2',   color: 'black' },
+            { id: 'f_6', from: 's2_P',     to: 'lamp_L', color: 'brown' },
+            { id: 'f_7', from: 's2_P',     to: 'wcd_L',  color: 'black' },
+          ],
+        },
+      };
+
+      /* ============================================================
+         2. APPLICATIE-STATUS
+      ============================================================ */
+      function cloneInitialWires(levelId) {
+        return LEVELS[levelId].initialWires.map(w => ({ ...w }));
+      }
+      function cloneInitialSwitches(levelId) {
+        return { ...LEVELS[levelId].initialSwitchState };
+      }
+
+      const state = {
+        view: 'menu',
+        currentLevel: 1,
+        selectedColor: 'brown',
+        wiresByLevel: Object.fromEntries(LEVEL_ORDER.map(id => [id, cloneInitialWires(id)])),
+        switchStates: Object.fromEntries(LEVEL_ORDER.map(id => [id, cloneInitialSwitches(id)])),
+        completedLevels: loadCompletedLevels(),
+        drawing: null,
+        wasShortCircuit: false,
+        coilFlashUntil: 0,
+        soundEnabled: true,
+        embedLevel: '1',
+        embedHeight: '740',
+      };
+
+      function loadCompletedLevels() {
+        const defaults = Object.fromEntries(LEVEL_ORDER.map(id => [id, false]));
+        try {
+          const raw = localStorage.getItem('rocva_elektroschakel_done_v2');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            for (const id of LEVEL_ORDER) defaults[id] = Boolean(parsed[id]);
+          }
+        } catch (e) {}
+        return defaults;
+      }
+
+      function saveCompletedLevels() {
+        try {
+          localStorage.setItem('rocva_elektroschakel_done_v2', JSON.stringify(state.completedLevels));
+        } catch (e) {}
+      }
+
+      /* ============================================================
+         3. SUBTIELE WEB AUDIO FEEDBACK
+      ============================================================ */
+      let audioCtx = null;
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          if (type === 'wire') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+            gain.gain.setValueAtTime(0.055, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+            osc.start(now); osc.stop(now + 0.07);
+          } else if (type === 'delete') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(190, now + 0.07);
+            gain.gain.setValueAtTime(0.045, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now); osc.stop(now + 0.085);
+          } else if (type === 'switch') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(95, now + 0.035);
+            gain.gain.setValueAtTime(0.045, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+            osc.start(now); osc.stop(now + 0.045);
+          } else if (type === 'relay') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(280, now);
+            osc.frequency.setValueAtTime(140, now + 0.025);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+            osc.start(now); osc.stop(now + 0.065);
+          } else if (type === 'short') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(120, now);
+            osc.frequency.linearRampToValueAtTime(86, now + 0.25);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.start(now); osc.stop(now + 0.29);
+          } else if (type === 'success') {
+            [523.25, 659.25, 783.99].forEach((freq, idx) => {
+              const o = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              o.type = 'sine';
+              o.connect(g); g.connect(audioCtx.destination);
+              const t = now + idx * 0.075;
+              o.frequency.setValueAtTime(freq, t);
+              g.gain.setValueAtTime(0.06, t);
+              g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+              o.start(t); o.stop(t + 0.23);
+            });
+          }
+        } catch (e) {}
+      }
+
+      /* ============================================================
+         4. ELEKTRISCHE SIMULATIE (BFS GRAAF-ALGORITME)
+      ============================================================ */
+      function buildAdjacency(levelId, wires, swState, colorFilter = null) {
+        const level = LEVELS[levelId];
+        const adj = new Map();
+        const addEdge = (a, b) => {
+          if (!adj.has(a)) adj.set(a, new Set());
+          if (!adj.has(b)) adj.set(b, new Set());
+          adj.get(a).add(b);
+          adj.get(b).add(a);
+        };
+
+        // Gebruikersdraden (optioneel gefilterd op kleur voor NEN 1010 kleurcheck)
+        for (const w of wires) {
+          if (colorFilter && !colorFilter.includes(w.color)) continue;
+          addEdge(w.from, w.to);
+        }
+
+        // Interne Wago-lasklem verbindingen (altijd geleidend binnen dezelfde klem)
+        for (const wg of level.wagos) {
+          for (let i = 1; i < wg.ports.length; i++) {
+            addEdge(wg.ports[0], wg.ports[i]);
+          }
+        }
+
+        // Interne schakelaarcontacten (alleen toevoegen als we niet puur een statische kleur-subgraaf opbouwen)
+        if (!colorFilter) {
+          if (levelId === 1 || levelId === 4 || levelId === 6) {
+            if (swState.s1 === 1) addEdge('s1_P', 's1_1');
+          } else if (levelId === 2 || levelId === 8) {
+            addEdge('s1_P', swState.s1 === 1 ? 's1_1' : 's1_2');
+            addEdge('s2_P', swState.s2 === 1 ? 's2_1' : 's2_2');
+          } else if (levelId === 3) {
+            if (swState.s1a === 1) addEdge('s1_P', 's1_1');
+            if (swState.s1b === 1) addEdge('s1_P', 's1_2');
+          } else if (levelId === 5) {
+            addEdge('s1_P', swState.s1 === 1 ? 's1_1' : 's1_2');
+            if (swState.s2 === 1) {
+              addEdge('s2_1', 's2_3');
+              addEdge('s2_2', 's2_4');
+            } else {
+              addEdge('s2_1', 's2_4');
+              addEdge('s2_2', 's2_3');
+            }
+            addEdge('s3_P', swState.s3 === 1 ? 's3_1' : 's3_2');
+          } else if (levelId === 7) {
+            if (swState.p1Pressed) addEdge('p1_1', 'p1_2');
+            if (swState.p2Pressed) addEdge('p2_1', 'p2_2');
+            if (swState.k1 === 1) addEdge('k1_1', 'k1_2');
+          }
+        }
+
+        return adj;
+      }
+
+      function bfsReachable(startNode, adj) {
+        const visited = new Set([startNode]);
+        const queue = [startNode];
+        let head = 0;
+        while (head < queue.length) {
+          const curr = queue[head++];
+          const neighbors = adj.get(curr);
+          if (!neighbors) continue;
+          for (const next of neighbors) {
+            if (!visited.has(next)) {
+              visited.add(next);
+              queue.push(next);
+            }
+          }
+        }
+        return visited;
+      }
+
+      function simulateCircuit(levelId, wires, swState) {
+        const level = LEVELS[levelId];
+        const adj = buildAdjacency(levelId, wires, swState);
+        const fromL = bfsReachable('supply_L', adj);
+        const fromN = bfsReachable('supply_N', adj);
+        const fromPE = level.hasPE ? bfsReachable('supply_PE', adj) : new Set();
+
+        const shortLN = fromL.has('supply_N');
+        const shortLPE = level.hasPE && fromL.has('supply_PE');
+        const isShortCircuit = shortLN || shortLPE;
+
+        // Lampen
+        const lampsLit = {};
+        for (const lamp of level.lamps) {
+          lampsLit[lamp.id] = !isShortCircuit && (
+            (fromL.has(lamp.lId) && fromN.has(lamp.nId)) ||
+            (fromL.has(lamp.nId) && fromN.has(lamp.lId))
+          );
+        }
+
+        // WCD status
+        const wcdsStatus = {};
+        for (const wcd of level.wcds) {
+          const powered = !isShortCircuit && (
+            (fromL.has(wcd.lId) && fromN.has(wcd.nId)) ||
+            (fromL.has(wcd.nId) && fromN.has(wcd.lId))
+          );
+          const earthed = !isShortCircuit && fromPE.has(wcd.peId) && !fromL.has(wcd.peId) && !fromN.has(wcd.peId);
+          wcdsStatus[wcd.id] = { powered, earthed };
+        }
+
+        // Impulsrelais spoel (Level 7)
+        let coilEnergized = false;
+        if (level.relay) {
+          const r = level.relay;
+          coilEnergized = !isShortCircuit && (
+            (fromL.has(r.a1) && fromN.has(r.a2)) ||
+            (fromL.has(r.a2) && fromN.has(r.a1))
+          );
+        }
+
+        const anyLampLit = Object.values(lampsLit).some(Boolean);
+        return {
+          isShortCircuit,
+          shortLN,
+          shortLPE,
+          lampsLit,
+          lampLit: anyLampLit,
+          wcdsStatus,
+          coilEnergized,
+          fromL,
+          fromN,
+          fromPE,
+        };
+      }
+
+      /* ============================================================
+         5. NEN 1010 KEURING VOOR ALLE 8 LEVELS + DIDACTISCHE HINTS
+      ============================================================ */
+      const findWireBetween = (wires, a, b) => wires.find(w => (w.from === a && w.to === b) || (w.from === b && w.to === a)) || null;
+      const hasAnyWireTouching = (wires, a, b) => Boolean(findWireBetween(wires, a, b));
+
+      function reachesOnlyViaColor(levelId, wires, startNode, targetNode, color) {
+        const adj = buildAdjacency(levelId, wires, {}, [color]);
+        return bfsReachable(startNode, adj).has(targetNode);
+      }
+
+      function reachesIgnoringColor(levelId, wires, startNode, targetNode) {
+        const adj = buildAdjacency(levelId, wires, {}, ['brown', 'blue', 'black', 'pe']);
+        return bfsReachable(startNode, adj).has(targetNode);
+      }
+
+      function evaluateCircuit(levelId, wires) {
+        const level = LEVELS[levelId];
+        if (wires.length === 0) {
+          return {
+            ok: false,
+            title: 'Nog geen draden aangesloten',
+            message: level.subtitle,
+          };
+        }
+
+        // Controleer op kortsluiting / aardsluiting in ALLE mogelijke schakelaarstanden
+        let allStates = [];
+        if (levelId === 1 || levelId === 4 || levelId === 6) {
+          allStates = [{ s1: 0 }, { s1: 1 }];
+        } else if (levelId === 2 || levelId === 8) {
+          allStates = [{ s1: 1, s2: 1 }, { s1: 1, s2: 2 }, { s1: 2, s2: 1 }, { s1: 2, s2: 2 }];
+        } else if (levelId === 3) {
+          allStates = [{ s1a: 0, s1b: 0 }, { s1a: 1, s1b: 0 }, { s1a: 0, s1b: 1 }, { s1a: 1, s1b: 1 }];
+        } else if (levelId === 5) {
+          for (const s1 of [1, 2]) for (const s2 of [1, 2]) for (const s3 of [1, 2]) allStates.push({ s1, s2, s3 });
+        } else if (levelId === 7) {
+          for (const k1 of [0, 1]) {
+            for (const p1Pressed of [false, true]) {
+              for (const p2Pressed of [false, true]) {
+                allStates.push({ k1, p1Pressed, p2Pressed });
+              }
+            }
+          }
+        }
+
+        for (const st of allStates) {
+          const sim = simulateCircuit(levelId, wires, st);
+          if (sim.shortLPE) {
+            return {
+              ok: false,
+              title: 'Aardsluiting gedetecteerd (L ↔ PE)!',
+              message: 'Fase (L) is direct verbonden met de beschermingsleiding (PE). Controleer de geel/groene aardedraad en zorg dat fase nooit op PE komt.',
+            };
+          }
+          if (sim.shortLN) {
+            return {
+              ok: false,
+              title: 'Kortsluitingsgevaar gedetecteerd (L ↔ N)!',
+              message: 'In (minstens één) schakelstand worden fase (L) en nul (N) rechtstreeks met elkaar verbonden zonder verbruiker ertussen. Controleer of de nuldraad niet via een schakelaar of pulsdrukker loopt.',
+            };
+          }
+        }
+
+        // Check of N en PE per ongeluk met elkaar zijn verbonden
+        if (level.hasPE && reachesIgnoringColor(levelId, wires, 'supply_N', 'supply_PE')) {
+          return {
+            ok: false,
+            title: 'Nul (N) en Aarde (PE) mogen na de groepenkast niet gekoppeld worden',
+            message: 'Houd de blauwe nuldraad (N) en de geel/groene beschermingsleiding (PE) strikt gescheiden volgens NEN 1010.',
+          };
+        }
+
+        /* ==================== LEVEL 1: ENKELVOUDIG ==================== */
+        if (levelId === 1) {
+          const neutralWire = findWireBetween(wires, 'supply_N', 'lamp_N');
+          if (!neutralWire) {
+            if (hasAnyWireTouching(wires, 'supply_N', 'lamp_L')) return { ok: false, title: 'Klemmen op lamp E1 verwisseld', message: 'Sluit de blauwe nuldraad aan op klem N van lamp E1 (niet op L\').' };
+            if (wires.some(w => (w.from === 'supply_N' && w.to.startsWith('s')) || (w.to === 'supply_N' && w.from.startsWith('s')))) {
+              return { ok: false, title: 'Nuldraad mag niet geschakeld worden (NEN 1010)', message: 'Onderbreek altijd de fase (L) met de schakelaar. Sluit de blauwe nuldraad rechtstreeks aan van groepenkast N naar lamp N.' };
+            }
+            return { ok: false, title: 'Nuldraad (N) ontbreekt', message: 'Trek een blauwe nuldraad rechtstreeks van groepenkast N naar klem N van lamp E1.' };
+          }
+          if (neutralWire.color !== 'blue') return { ok: false, title: 'Verkeerde draadkleur voor de nuldraad', message: 'Gebruik volgens NEN 1010 een blauwe draad voor de nuldraad (N).' };
+
+          if (hasAnyWireTouching(wires, 'supply_L', 'lamp_L')) return { ok: false, title: 'Lamp staat direct op de fase', message: 'Sluit de bruine fasedraad eerst aan op moedercontact L (P) van schakelaar S1.' };
+          const phaseToP = findWireBetween(wires, 'supply_L', 's1_P');
+          if (!phaseToP) {
+            if (findWireBetween(wires, 'supply_L', 's1_1')) return { ok: false, title: 'Fasedraad op verkeerde schakelaarklem', message: 'Sluit de voedende bruine fasedraad aan op moedercontact L (P) van S1 en de zwarte schakeldraad op contact 1.' };
+            return { ok: false, title: 'Fasedraad (L) naar S1 ontbreekt', message: 'Verbind groepenkast L met moedercontact L (P) van S1 met een bruine draad.' };
+          }
+          if (phaseToP.color !== 'brown') return { ok: false, title: 'Verkeerde draadkleur voor de fasedraad', message: 'De voedende fasedraad van L naar L (P) moet volgens NEN 1010 bruin zijn.' };
+
+          const swToLamp = findWireBetween(wires, 's1_1', 'lamp_L');
+          if (!swToLamp) return { ok: false, title: 'Schakeldraad naar lamp ontbreekt', message: 'Verbind contact 1 van S1 met klem L\' van lamp E1 met een zwarte schakeldraad (T).' };
+          if (swToLamp.color !== 'black') return { ok: false, title: 'Verkeerde draadkleur voor de schakeldraad', message: 'Na de schakelaar naar de lamp gebruik je volgens NEN 1010 een zwarte schakeldraad (T).' };
+          if (wires.length > 3) return { ok: false, title: 'Overbodige draden in het schema', message: 'Een enkelvoudige schakeling gebruikt precies 3 draden. Verwijder overbodige draden door erop te klikken.' };
+
+          return { ok: true, title: 'Level 1 goedgekeurd volgens NEN 1010!', message: 'Uitstekend! De enkelvoudige schakeling is veilig en met de juiste draadkleuren aangesloten.' };
+        }
+
+        /* ==================== LEVEL 2: WISSELSCHAKELING ==================== */
+        if (levelId === 2) {
+          const neutralWire = findWireBetween(wires, 'supply_N', 'lamp_N');
+          if (!neutralWire) return { ok: false, title: 'Blauwe nuldraad naar lamp N ontbreekt', message: 'Sluit de blauwe nuldraad rechtstreeks aan van groepenkast N naar klem N van lamp E1.' };
+          if (neutralWire.color !== 'blue') return { ok: false, title: 'Verkeerde kleur voor de nuldraad', message: 'De nuldraad van groepenkast N naar lamp N moet volgens NEN 1010 blauw zijn.' };
+
+          const pS1 = findWireBetween(wires, 'supply_L', 's1_P');
+          const pS2 = findWireBetween(wires, 'supply_L', 's2_P');
+          const phaseWire = pS1 || pS2;
+          if (!phaseWire) return { ok: false, title: 'Fasedraad op moedercontact P ontbreekt', message: 'Sluit de bruine fasedraad vanaf groepenkast L aan op moedercontact P van S1 (of S2), niet op contact 1 of 2.' };
+          if (pS1 && pS2) return { ok: false, title: 'Fase op beide moedercontacten', message: 'Sluit de bruine fasedraad slechts op één P-contact aan; het andere P-contact gaat met zwart naar lamp L\'.' };
+          if (phaseWire.color !== 'brown') return { ok: false, title: 'Verkeerde kleur voor de fasedraad', message: 'De fasedraad vanaf groepenkast L naar moedercontact P moet volgens NEN 1010 bruin zijn.' };
+
+          const otherSw = pS1 ? 's2' : 's1';
+          const lampWire = findWireBetween(wires, `${otherSw}_P`, 'lamp_L');
+          if (!lampWire) return { ok: false, title: `Schakeldraad van ${otherSw.toUpperCase()} (P) naar lamp ontbreekt`, message: `Verbind moedercontact P van ${otherSw.toUpperCase()} met klem L' van lamp E1 met een zwarte schakeldraad.` };
+          if (lampWire.color !== 'black') return { ok: false, title: 'Verkeerde draadkleur naar de lamp', message: 'De schakeldraad vanaf moedercontact P naar lamp L\' moet zwart zijn.' };
+
+          const w11 = findWireBetween(wires, 's1_1', 's2_1'), w22 = findWireBetween(wires, 's1_2', 's2_2');
+          const w12 = findWireBetween(wires, 's1_1', 's2_2'), w21 = findWireBetween(wires, 's1_2', 's2_1');
+          const pair = (w11 && w22) ? [w11, w22] : ((w12 && w21) ? [w12, w21] : null);
+          if (!pair) return { ok: false, title: 'Wisseldraden tussen 1 en 2 onvolledig', message: 'Verbind contacten 1 en 2 van S1 met contacten 1 en 2 van S2 met twee zwarte wisseldraden.' };
+          if (pair.some(w => w.color !== 'black')) return { ok: false, title: 'Verkeerde kleur wisseldraden (NEN 1010)', message: 'Beide wisseldraden tussen contacten 1 en 2 moeten zwart zijn (schakeldraad T).' };
+          if (wires.length > 5) return { ok: false, title: 'Overbodige draden in het schema', message: 'Een wisselschakeling gebruikt precies 5 draden. Klik op overbodige draden om ze te verwijderen.' };
+
+          return { ok: true, title: 'Level 2 goedgekeurd volgens NEN 1010!', message: 'Klasse! Test S1 en S2: beide schakelaars kunnen lamp E1 nu altijd in- en uitschakelen.' };
+        }
+
+        /* ==================== LEVEL 3: SERIESCHAKELING ==================== */
+        if (levelId === 3) {
+          // Blauwe nuldraad naar beide lampen (lamp1_N & lamp2_N)
+          const n1Any = reachesIgnoringColor(3, wires, 'supply_N', 'lamp1_N');
+          const n2Any = reachesIgnoringColor(3, wires, 'supply_N', 'lamp2_N');
+          if (!n1Any || !n2Any) {
+            return { ok: false, title: 'Nuldraad (N) bereikt niet beide lampen', message: 'Sluit de blauwe nuldraad (N) vanaf de groepenkast aan op klem N van lamp E1 én lus deze door naar klem N van lamp E2.' };
+          }
+          if (!reachesOnlyViaColor(3, wires, 'supply_N', 'lamp1_N', 'blue') || !reachesOnlyViaColor(3, wires, 'supply_N', 'lamp2_N', 'blue')) {
+            return { ok: false, title: 'Verkeerde draadkleur voor de nuldraad', message: 'Gebruik voor de nuldraad (en het doorlussen tussen lamp E1 en E2) uitsluitend blauwe draad volgens NEN 1010.' };
+          }
+
+          // Bruine fase op gezamenlijk moedercontact s1_P
+          const phaseToP = findWireBetween(wires, 'supply_L', 's1_P');
+          if (!phaseToP) {
+            return { ok: false, title: 'Fasedraad op moedercontact L (P) ontbreekt', message: 'Sluit de bruine fasedraad vanaf groepenkast L aan op het gezamenlijke moedercontact L (P) van serieschakelaar S1.' };
+          }
+          if (phaseToP.color !== 'brown') {
+            return { ok: false, title: 'Verkeerde kleur voor de fasedraad', message: 'De voedende fasedraad van groepenkast L naar moedercontact L (P) moet volgens NEN 1010 bruin zijn.' };
+          }
+
+          // Contact 1 & 2 naar lamp1_L en lamp2_L (beide volgordes geldig)
+          const directPair = findWireBetween(wires, 's1_1', 'lamp1_L') && findWireBetween(wires, 's1_2', 'lamp2_L')
+            ? [findWireBetween(wires, 's1_1', 'lamp1_L'), findWireBetween(wires, 's1_2', 'lamp2_L')]
+            : null;
+          const swappedPair = findWireBetween(wires, 's1_1', 'lamp2_L') && findWireBetween(wires, 's1_2', 'lamp1_L')
+            ? [findWireBetween(wires, 's1_1', 'lamp2_L'), findWireBetween(wires, 's1_2', 'lamp1_L')]
+            : null;
+          const lampPair = directPair || swappedPair;
+          if (!lampPair) {
+            return { ok: false, title: 'Schakeldraden naar E1 en E2 onvolledig', message: 'Verbind contact 1 van S1 met klem L\' van de ene lamp en contact 2 met klem L\' van de andere lamp met zwarte schakeldraden.' };
+          }
+          if (lampPair.some(w => w.color !== 'black')) {
+            return { ok: false, title: 'Verkeerde kleur voor de schakeldraden', message: 'Beide draden van contact 1 en 2 naar L\' van lamp E1 en E2 moeten volgens NEN 1010 zwart zijn (schakeldraad T).' };
+          }
+          if (wires.length > 5) {
+            return { ok: false, title: 'Overbodige draden in het schema', message: 'Een serieschakeling met 2 lampen gebruikt precies 5 draden (1× bruin, 2× blauw, 2× zwart). Verwijder overbodige draden.' };
+          }
+
+          // Functionele check alle 4 standen
+          const s00 = simulateCircuit(3, wires, { s1a: 0, s1b: 0 }).lampsLit;
+          const s10 = simulateCircuit(3, wires, { s1a: 1, s1b: 0 }).lampsLit;
+          const s01 = simulateCircuit(3, wires, { s1a: 0, s1b: 1 }).lampsLit;
+          const s11 = simulateCircuit(3, wires, { s1a: 1, s1b: 1 }).lampsLit;
+          const okBehavior = !s00.lamp1 && !s00.lamp2 && s11.lamp1 && s11.lamp2 && (s10.lamp1 !== s10.lamp2) && (s01.lamp1 !== s01.lamp2) && (s10.lamp1 !== s01.lamp1);
+          if (!okBehavior) {
+            return { ok: false, title: 'Lampen schakelen niet onafhankelijk', message: 'Zorg dat hendel S1a één lamp bedient en hendel S1b de andere lamp onafhankelijk.' };
+          }
+          return { ok: true, title: 'Level 3 goedgekeurd volgens NEN 1010!', message: 'Top! Beide lampen (E1 en E2) zijn nu onafhankelijk te bedienen via dubbele schakelaar S1.' };
+        }
+
+        /* ==================== LEVEL 4: SCHAKELAAR + WCD (PE) ==================== */
+        if (levelId === 4) {
+          // PE-aarding check
+          if (!reachesIgnoringColor(4, wires, 'supply_PE', 'wcd_PE')) {
+            return { ok: false, title: 'Beschermingsleiding (PE) naar WCD ontbreekt', message: 'Een wandcontactdoos met randaarde moet altijd geaard zijn! Trek een geel/groene draad van groepenkast PE naar WCD PE.' };
+          }
+          if (!reachesOnlyViaColor(4, wires, 'supply_PE', 'wcd_PE', 'pe')) {
+            return { ok: false, title: 'Verkeerde draadkleur voor aarding (NEN 1010)', message: 'De beschermingsleiding (PE) van groepenkast PE naar WCD PE moet altijd geel/groen zijn.' };
+          }
+
+          // Blauwe nul naar zowel lamp_N als wcd_N
+          if (!reachesIgnoringColor(4, wires, 'supply_N', 'lamp_N') || !reachesIgnoringColor(4, wires, 'supply_N', 'wcd_N')) {
+            return { ok: false, title: 'Nuldraad (N) ontbreekt op lamp of WCD', message: 'Verbind groepenkast N met zowel klem N van lamp E1 als klem N van de WCD met blauwe nuldraad.' };
+          }
+          if (!reachesOnlyViaColor(4, wires, 'supply_N', 'lamp_N', 'blue') || !reachesOnlyViaColor(4, wires, 'supply_N', 'wcd_N', 'blue')) {
+            return { ok: false, title: 'Verkeerde kleur voor de nuldraad', message: 'Gebruik voor de nuldraad naar lamp N en WCD N uitsluitend blauwe draad.' };
+          }
+
+          // Permanente bruine fase naar s1_P én wcd_L
+          const simOff = simulateCircuit(4, wires, { s1: 0 });
+          const simOn  = simulateCircuit(4, wires, { s1: 1 });
+          if (!simOff.wcdsStatus.wcd.powered && simOn.wcdsStatus.wcd.powered) {
+            return { ok: false, title: 'WCD wordt meegeschakeld met de lamp!', message: 'De wandcontactdoos moet op de permanente bruine fase (L) zitten — niet achter schakelaarcontact 1. Verbind WCD L met bruin vanaf groepenkast L (of lus door vanaf moedercontact P).' };
+          }
+          if (!reachesIgnoringColor(4, wires, 'supply_L', 's1_P') || !reachesIgnoringColor(4, wires, 'supply_L', 'wcd_L')) {
+            return { ok: false, title: 'Permanente fase (L) ontbreekt op S1 of WCD', message: 'Sluit de bruine fasedraad aan op zowel moedercontact L (P) van S1 als klem L van de WCD (mag direct of doorgelust).' };
+          }
+          if (!reachesOnlyViaColor(4, wires, 'supply_L', 's1_P', 'brown') || !reachesOnlyViaColor(4, wires, 'supply_L', 'wcd_L', 'brown')) {
+            return { ok: false, title: 'Verkeerde kleur voor de permanente fase', message: 'De permanente fasedraad naar S1 (P) en WCD (L) moet volgens NEN 1010 bruin zijn.' };
+          }
+
+          // Zwarte schakeldraad s1_1 -> lamp_L
+          const swWire = findWireBetween(wires, 's1_1', 'lamp_L');
+          if (!swWire) return { ok: false, title: 'Schakeldraad van S1 naar lamp ontbreekt', message: 'Verbind contact 1 van schakelaar S1 met klem L\' van lamp E1 met een zwarte schakeldraad (T).' };
+          if (swWire.color !== 'black') return { ok: false, title: 'Verkeerde kleur voor schakeldraad', message: 'De geschakelde draad van S1 (1) naar lamp L\' moet zwart zijn.' };
+          if (wires.length > 6) return { ok: false, title: 'Overbodige draden in het schema', message: 'Deze combinatie gebruikt precies 6 draden (2× bruin, 2× blauw, 1× zwart, 1× geel/groen). Verwijder overbodige draden.' };
+
+          if (simOff.lampsLit.lamp || !simOn.lampsLit.lamp || !simOff.wcdsStatus.wcd.powered || !simOff.wcdsStatus.wcd.earthed) {
+            return { ok: false, title: 'Werking klopt nog niet volledig', message: 'Controleer dat de WCD in beide schakelaarstanden 230V én geaard is, en lamp E1 netjes aan en uit schakelt.' };
+          }
+          return { ok: true, title: 'Level 4 goedgekeurd volgens NEN 1010!', message: 'Veilig en strak aangesloten! De WCD heeft permanente 230V met randaarde (PE) en de lamp wordt netjes door S1 geschakeld.' };
+        }
+
+        /* ==================== LEVEL 5: KRUISSCHAKELING ==================== */
+        if (levelId === 5) {
+          const neutralWire = findWireBetween(wires, 'supply_N', 'lamp_N');
+          if (!neutralWire) return { ok: false, title: 'Nuldraad (N) naar lamp ontbreekt', message: 'Sluit de blauwe nuldraad rechtstreeks aan van groepenkast N naar klem N van lamp E1.' };
+          if (neutralWire.color !== 'blue') return { ok: false, title: 'Verkeerde kleur voor de nuldraad', message: 'De nuldraad van groepenkast N naar lamp N moet blauw zijn.' };
+
+          const pS1 = findWireBetween(wires, 'supply_L', 's1_P');
+          const pS3 = findWireBetween(wires, 'supply_L', 's3_P');
+          const phaseWire = pS1 || pS3;
+          if (!phaseWire) return { ok: false, title: 'Fasedraad op moedercontact P ontbreekt', message: 'Sluit de bruine fasedraad vanaf groepenkast L aan op moedercontact P van wisselschakelaar S1 (of S3).' };
+          if (pS1 && pS3) return { ok: false, title: 'Fase op beide P-contacten', message: 'Sluit de bruine fasedraad slechts op één buitenste wisselschakelaar (P) aan; het andere P-contact gaat met zwart naar lamp L\'.' };
+          if (phaseWire.color !== 'brown') return { ok: false, title: 'Verkeerde kleur voor de fasedraad', message: 'De fasedraad vanaf groepenkast L naar moedercontact P moet bruin zijn.' };
+
+          const lampSw = pS1 ? 's3' : 's1';
+          const lampWire = findWireBetween(wires, `${lampSw}_P`, 'lamp_L');
+          if (!lampWire) return { ok: false, title: `Schakeldraad van ${lampSw.toUpperCase()} (P) naar lamp ontbreekt`, message: `Verbind moedercontact P van ${lampSw.toUpperCase()} met klem L' van lamp E1 met een zwarte schakeldraad.` };
+          if (lampWire.color !== 'black') return { ok: false, title: 'Verkeerde draadkleur naar de lamp', message: 'De schakeldraad vanaf P naar lamp L\' moet zwart zijn.' };
+
+          // Wisseldraden S1 <-> S2 links (1,2)
+          const leftPar = findWireBetween(wires, 's1_1', 's2_1') && findWireBetween(wires, 's1_2', 's2_2')
+            ? [findWireBetween(wires, 's1_1', 's2_1'), findWireBetween(wires, 's1_2', 's2_2')] : null;
+          const leftCr = findWireBetween(wires, 's1_1', 's2_2') && findWireBetween(wires, 's1_2', 's2_1')
+            ? [findWireBetween(wires, 's1_1', 's2_2'), findWireBetween(wires, 's1_2', 's2_1')] : null;
+          const leftPair = leftPar || leftCr;
+          if (!leftPair) return { ok: false, title: 'Wisseldraden tussen S1 en S2 onvolledig', message: 'Verbind contacten 1 en 2 van S1 met contacten 1 en 2 (linkerkant) van kruisschakelaar S2 met twee zwarte wisseldraden.' };
+
+          // Wisseldraden S2 rechts (3,4) <-> S3 (1,2)
+          const rightPar = findWireBetween(wires, 's2_3', 's3_1') && findWireBetween(wires, 's2_4', 's3_2')
+            ? [findWireBetween(wires, 's2_3', 's3_1'), findWireBetween(wires, 's2_4', 's3_2')] : null;
+          const rightCr = findWireBetween(wires, 's2_3', 's3_2') && findWireBetween(wires, 's2_4', 's3_1')
+            ? [findWireBetween(wires, 's2_3', 's3_2'), findWireBetween(wires, 's2_4', 's3_1')] : null;
+          const rightPair = rightPar || rightCr;
+          if (!rightPair) return { ok: false, title: 'Wisseldraden tussen S2 en S3 onvolledig', message: 'Verbind contacten 3 en 4 (rechterkant) van kruisschakelaar S2 met contacten 1 en 2 van wisselschakelaar S3 met twee zwarte wisseldraden.' };
+
+          if ([...leftPair, ...rightPair].some(w => w.color !== 'black')) {
+            return { ok: false, title: 'Verkeerde kleur wisseldraden (NEN 1010)', message: 'Alle 4 de wisseldraden rond kruisschakelaar S2 moeten volgens NEN 1010 zwart zijn (schakeldraad T).' };
+          }
+          if (wires.length > 7) return { ok: false, title: 'Overbodige draden in het schema', message: 'Een kruisschakeling gebruikt precies 7 draden (1× blauw, 1× bruin, 5× zwart). Verwijder overbodige draden.' };
+
+          // Test alle 8 combinaties: elke schakelaar moet de lamp altijd omschakelen!
+          const lit = (a, b, c) => simulateCircuit(5, wires, { s1: a, s2: b, s3: c }).lampsLit.lamp;
+          for (const a of [1, 2]) {
+            for (const b of [1, 2]) {
+              for (const c of [1, 2]) {
+                if (lit(a, b, c) === lit(3 - a, b, c) || lit(a, b, c) === lit(a, 3 - b, c) || lit(a, b, c) === lit(a, b, 3 - c)) {
+                  return { ok: false, title: 'Kruisschakeling schakelt niet vanaf alle 3 punten', message: 'Controleer dat S2 op de linker klemmen (1 & 2) van S1 komt en op de rechter klemmen (3 & 4) naar S3 gaat.' };
+                }
+              }
+            }
+          }
+          return { ok: true, title: 'Level 5 goedgekeurd volgens NEN 1010!', message: 'Geweldig! Alle 8 schakelcombinaties werken foutloos. Klik op S1, S2 en S3 om de kruisschakeling live te testen.' };
+        }
+
+        /* ==================== LEVEL 6: CENTRAALDOOS MET WAGO-LASKLEMMEN ==================== */
+        if (levelId === 6) {
+          const isWagoN  = id => ['wN1', 'wN2', 'wN3'].includes(id);
+          const isWagoL  = id => ['wL1', 'wL2', 'wL3'].includes(id);
+          const isWagoPE = id => ['wP1', 'wP2'].includes(id);
+          const wireTouchesGroup = (a, pred) => wires.find(w => (w.from === a && pred(w.to)) || (w.to === a && pred(w.from))) || null;
+
+          // 1. WAGO N (blauw): supply_N, lamp_N, wcd_N elk naar WAGO N
+          const wnSup  = wireTouchesGroup('supply_N', isWagoN);
+          const wnLamp = wireTouchesGroup('lamp_N', isWagoN);
+          const wnWcd  = wireTouchesGroup('wcd_N', isWagoN);
+          if (!wnSup || !wnLamp || !wnWcd) {
+            return { ok: false, title: 'WAGO N (Blauw) niet volledig aangesloten', message: 'Verbind groepenkast N, lamp N én WCD N elk apart met een vrije poort van de blauwe WAGO N-lasklem in de centraaldoos.' };
+          }
+          if ([wnSup, wnLamp, wnWcd].some(w => w.color !== 'blue')) {
+            return { ok: false, title: 'Verkeerde draadkleur op WAGO N', message: 'Op de blauwe WAGO N-lasklem horen uitsluitend blauwe nuldraden (N).' };
+          }
+
+          // 2. WAGO L (bruin): supply_L, s1_P, wcd_L elk naar WAGO L
+          const wlSup = wireTouchesGroup('supply_L', isWagoL);
+          const wlSw  = wireTouchesGroup('s1_P', isWagoL);
+          const wlWcd = wireTouchesGroup('wcd_L', isWagoL);
+          if (!wlSup || !wlSw || !wlWcd) {
+            return { ok: false, title: 'WAGO L (Bruin) niet volledig aangesloten', message: 'Verbind groepenkast L, moedercontact L (P) van S1 én WCD L elk met een vrije poort van de bruine WAGO L-lasklem.' };
+          }
+          if ([wlSup, wlSw, wlWcd].some(w => w.color !== 'brown')) {
+            return { ok: false, title: 'Verkeerde draadkleur op WAGO L', message: 'Op de bruine WAGO L-lasklem horen uitsluitend bruine fasedraden (L).' };
+          }
+
+          // 3. WAGO PE (geel/groen): supply_PE en wcd_PE naar WAGO PE
+          const wpSup = wireTouchesGroup('supply_PE', isWagoPE);
+          const wpWcd = wireTouchesGroup('wcd_PE', isWagoPE);
+          if (!wpSup || !wpWcd) {
+            return { ok: false, title: 'WAGO PE (Aarde) niet volledig aangesloten', message: 'Verbind groepenkast PE én WCD PE via de geel/groene WAGO PE-lasklem in de centraaldoos.' };
+          }
+          if ([wpSup, wpWcd].some(w => w.color !== 'pe')) {
+            return { ok: false, title: 'Verkeerde draadkleur op WAGO PE', message: 'Op de WAGO PE-lasklem horen uitsluitend geel/groene beschermingsleidingen (PE).' };
+          }
+
+          // 4. Zwarte schakeldraad s1_1 -> lamp_L
+          const swWire = findWireBetween(wires, 's1_1', 'lamp_L');
+          if (!swWire) return { ok: false, title: 'Schakeldraad van S1 naar lamp E1 ontbreekt', message: 'Trek een zwarte schakeldraad (T) vanaf contact 1 van S1 naar klem L\' van lamp E1.' };
+          if (swWire.color !== 'black') return { ok: false, title: 'Verkeerde draadkleur naar de lamp', message: 'De draad van schakelaarcontact 1 naar lamp L\' moet zwart zijn (schakeldraad T).' };
+
+          if (wires.length > 9) return { ok: false, title: 'Overbodige draden in de centraaldoos', message: 'Deze centraaldoos-installatie gebruikt precies 9 draden (3× blauw, 3× bruin, 2× geel/groen, 1× zwart). Verwijder overbodige draden.' };
+
+          const sOff = simulateCircuit(6, wires, { s1: 0 });
+          const sOn  = simulateCircuit(6, wires, { s1: 1 });
+          if (sOff.lampsLit.lamp || !sOn.lampsLit.lamp || !sOff.wcdsStatus.wcd.powered || !sOff.wcdsStatus.wcd.earthed) {
+            return { ok: false, title: 'Controleer de werking van lamp en WCD', message: 'De WCD moet continu 230V + geaard zijn en lamp E1 moet aan/uit schakelen met S1.' };
+          }
+          return { ok: true, title: 'Level 6 goedgekeurd volgens NEN 1010!', message: 'Vakwerk! Alle draden zijn overzichtelijk en kleurzuiver verdeeld via de Wago-lasklemmen in de centraaldoos.' };
+        }
+
+        /* ==================== LEVEL 7: PULSDRUKKERS + IMPULSRELAIS ==================== */
+        if (levelId === 7) {
+          // 1. Blauwe nuldraad naar k1_A2 én lamp_N
+          if (!reachesIgnoringColor(7, wires, 'supply_N', 'lamp_N') || !reachesIgnoringColor(7, wires, 'supply_N', 'k1_A2')) {
+            if (reachesIgnoringColor(7, wires, 'supply_N', 'k1_A1')) {
+              return { ok: false, title: 'Spoelaansluiting A1 en A2 verwisseld', message: 'Sluit volgens schema-conventie de blauwe nuldraad aan op spoelklem A2 van het impulsrelais, en de zwarte stuurdraden van P1/P2 op A1.' };
+            }
+            return { ok: false, title: 'Nuldraad (N) ontbreekt op lamp of spoel A2', message: 'Sluit de blauwe nuldraad aan op zowel spoelklem A2 van impulsrelais K1 als klem N van lamp E1.' };
+          }
+          if (!reachesOnlyViaColor(7, wires, 'supply_N', 'lamp_N', 'blue') || !reachesOnlyViaColor(7, wires, 'supply_N', 'k1_A2', 'blue')) {
+            return { ok: false, title: 'Verkeerde kleur voor de nuldraad', message: 'Gebruik uitsluitend blauwe draad voor de nuldraad naar lamp N en relaisspoel A2.' };
+          }
+
+          // 2. Bruine permanente fase naar k1_1, p1_1 en p2_1
+          const hasPhaseK1 = reachesIgnoringColor(7, wires, 'supply_L', 'k1_1');
+          const hasPhaseP1 = reachesIgnoringColor(7, wires, 'supply_L', 'p1_1');
+          const hasPhaseP2 = reachesIgnoringColor(7, wires, 'supply_L', 'p2_1');
+          if (!hasPhaseK1 || !hasPhaseP1 || !hasPhaseP2) {
+            return { ok: false, title: 'Permanente fase (L) nog niet op alle voedende klemmen', message: 'Verbind de bruine fasedraad (L) met hoofdstroomcontact 1 van impulsrelais K1 én met klem L van beide pulsdrukkers P1 en P2 (mag doorgelust).' };
+          }
+          if (!reachesOnlyViaColor(7, wires, 'supply_L', 'k1_1', 'brown') || !reachesOnlyViaColor(7, wires, 'supply_L', 'p1_1', 'brown') || !reachesOnlyViaColor(7, wires, 'supply_L', 'p2_1', 'brown')) {
+            return { ok: false, title: 'Verkeerde kleur voor de permanente fase', message: 'De voedende fasedraden naar K1 (contact 1) en klem L van P1 & P2 moeten volgens NEN 1010 bruin zijn.' };
+          }
+
+          // 3. Zwarte stuurdraden vanaf p1_2 en p2_2 parallel naar k1_A1
+          const tP1 = reachesIgnoringColor(7, wires, 'p1_2', 'k1_A1');
+          const tP2 = reachesIgnoringColor(7, wires, 'p2_2', 'k1_A1');
+          if (!tP1 || !tP2) {
+            return { ok: false, title: 'Stuurdraden van pulsdrukkers naar A1 onvolledig', message: 'Verbind de afgaande klem T van zowel P1 als P2 parallel met spoelklem A1 van impulsrelais K1 (met zwarte schakeldraad).' };
+          }
+          if (!reachesOnlyViaColor(7, wires, 'p1_2', 'k1_A1', 'black') || !reachesOnlyViaColor(7, wires, 'p2_2', 'k1_A1', 'black')) {
+            return { ok: false, title: 'Verkeerde draadkleur voor stuurstroom (NEN 1010)', message: 'De geschakelde stuurdraden van P1 (T) en P2 (T) naar spoel A1 moeten zwart zijn.' };
+          }
+
+          // 4. Zwarte schakeldraad hoofdstroom k1_2 -> lamp_L
+          const mainLampWire = findWireBetween(wires, 'k1_2', 'lamp_L');
+          if (!mainLampWire) return { ok: false, title: 'Hoofdstroom-schakeldraad van K1 (2) naar lamp ontbreekt', message: 'Verbind maakcontact 2 van impulsrelais K1 met klem L\' van lamp E1 met een zwarte schakeldraad.' };
+          if (mainLampWire.color !== 'black') return { ok: false, title: 'Verkeerde draadkleur naar de lamp', message: 'De schakeldraad van K1 (contact 2) naar lamp L\' moet volgens NEN 1010 zwart zijn.' };
+
+          // 5. Functionele test stuurstroom & hoofdstroom
+          const idle = simulateCircuit(7, wires, { k1: 0, p1Pressed: false, p2Pressed: false });
+          const press1 = simulateCircuit(7, wires, { k1: 0, p1Pressed: true, p2Pressed: false });
+          const press2 = simulateCircuit(7, wires, { k1: 0, p1Pressed: false, p2Pressed: true });
+          const latched = simulateCircuit(7, wires, { k1: 1, p1Pressed: false, p2Pressed: false });
+
+          if (idle.coilEnergized) return { ok: false, title: 'Relaisspoel staat continu onder spanning!', message: 'Spoel A1 mag pas spanning krijgen als je op P1 of P2 drukt. Zorg dat bruin niet rechtstreeks op A1 zit.' };
+          if (!press1.coilEnergized || !press2.coilEnergized) return { ok: false, title: 'Niet beide pulsdrukkers sturen het relais aan', message: 'Zorg dat zowel P1 als P2 parallel een puls naar spoel A1 sturen.' };
+          if (idle.lampsLit.lamp || !latched.lampsLit.lamp) return { ok: false, title: 'Hoofdstroomcontact K1 schakelt lamp E1 niet', message: 'Controleer de hoofdstroom: bruin op K1 contact 1, zwart van K1 contact 2 naar lamp L\'.' };
+          if (wires.length > 8) return { ok: false, title: 'Overbodige draden in het schema', message: 'Deze impulsrelais-schakeling gebruikt maximaal 8 draden (3× bruin, 2× blauw, 3× zwart). Verwijder overbodige draden.' };
+
+          return { ok: true, title: 'Level 7 goedgekeurd (Niveau 3/4 · NEN 1010)!', message: 'Indrukwekkend! Stuurstroom en hoofdstroom zijn keurig gescheiden. Druk op P1 of P2 om impulsrelais K1 te laten klikken!' };
+        }
+
+        /* ==================== LEVEL 8: STORINGZOEKEN (WISSEL + WCD + PE) ==================== */
+        if (levelId === 8) {
+          // 1. Aarding PE op WCD
+          if (!reachesIgnoringColor(8, wires, 'supply_PE', 'wcd_PE')) {
+            return { ok: false, title: 'Storing nog niet opgelost: WCD is niet geaard (PE)', message: 'De wandcontactdoos mist zijn geel/groene beschermingsleiding. Trek een geel/groene draad van groepenkast PE naar WCD PE.' };
+          }
+          if (!reachesOnlyViaColor(8, wires, 'supply_PE', 'wcd_PE', 'pe')) {
+            return { ok: false, title: 'Verkeerde draadkleur voor aarding (PE)', message: 'Gebruik voor de beschermingsleiding naar WCD PE uitsluitend geel/groen.' };
+          }
+
+          // 2. Blauwe nuldraad naar lamp_N en wcd_N
+          if (!reachesIgnoringColor(8, wires, 'supply_N', 'lamp_N') || !reachesIgnoringColor(8, wires, 'supply_N', 'wcd_N')) {
+            return { ok: false, title: 'Nuldraad (N) ontbreekt op lamp of WCD', message: 'Zorg dat zowel lamp N als WCD N met blauwe draad op groepenkast N zijn aangesloten.' };
+          }
+          if (!reachesOnlyViaColor(8, wires, 'supply_N', 'lamp_N', 'blue') || !reachesOnlyViaColor(8, wires, 'supply_N', 'wcd_N', 'blue')) {
+            return { ok: false, title: 'Verkeerde kleur voor de nuldraad', message: 'Alle nuldraden naar lamp N en WCD N moeten blauw zijn.' };
+          }
+
+          // 3. Permanente bruine fase op WCD L én één moedercontact P (s1_P of s2_P)
+          const sim11 = simulateCircuit(8, wires, { s1: 1, s2: 1 });
+          const sim12 = simulateCircuit(8, wires, { s1: 1, s2: 2 });
+          const sim21 = simulateCircuit(8, wires, { s1: 2, s2: 1 });
+          const sim22 = simulateCircuit(8, wires, { s1: 2, s2: 2 });
+
+          if (!(sim11.wcdsStatus.wcd.powered && sim12.wcdsStatus.wcd.powered && sim21.wcdsStatus.wcd.powered && sim22.wcdsStatus.wcd.powered)) {
+            return { ok: false, title: 'Storing nog niet opgelost: WCD valt uit of heeft geen spanning', message: 'Verwijder de verkeerde zwarte draad van S2 (P) naar WCD L en sluit WCD L rechtstreeks (of doorgelust vanaf fase) met bruin aan op de permanente fase L.' };
+          }
+          if (!reachesOnlyViaColor(8, wires, 'supply_L', 'wcd_L', 'brown')) {
+            return { ok: false, title: 'Verkeerde draadkleur naar WCD L', message: 'De permanente fasedraad naar WCD L moet volgens NEN 1010 bruin zijn.' };
+          }
+
+          const hasS1P = reachesIgnoringColor(8, wires, 'supply_L', 's1_P');
+          const hasS2P = reachesIgnoringColor(8, wires, 'supply_L', 's2_P');
+          if (!hasS1P && !hasS2P) {
+            return { ok: false, title: 'Storing: fase zit niet op moedercontact P', message: 'Verwijder de bruine fasedraad van wisselcontact 1 van S1 en sluit de bruine fasedraad aan op moedercontact P van S1 (of S2).' };
+          }
+          if (hasS1P && hasS2P) {
+            return { ok: false, title: 'Fase op beide P-contacten', message: 'Sluit slechts één moedercontact P op de bruine fase aan; het andere P-contact schakelt lamp L\'.' };
+          }
+          const feedSw = hasS1P ? 's1' : 's2';
+          const lampSw = hasS1P ? 's2' : 's1';
+          if (!reachesOnlyViaColor(8, wires, 'supply_L', `${feedSw}_P`, 'brown')) {
+            return { ok: false, title: 'Verkeerde kleur fasedraad naar moedercontact P', message: 'De voedende fasedraad naar moedercontact P moet bruin zijn.' };
+          }
+
+          // 4. Zwarte schakeldraad vanaf het andere P-contact naar lamp_L
+          const lampWire = findWireBetween(wires, `${lampSw}_P`, 'lamp_L');
+          if (!lampWire) {
+            return { ok: false, title: `Schakeldraad van ${lampSw.toUpperCase()} (P) naar lamp ontbreekt`, message: `Verbind moedercontact P van ${lampSw.toUpperCase()} met lamp L' met een zwarte schakeldraad.` };
+          }
+          if (lampWire.color !== 'black') {
+            return { ok: false, title: 'Storing: verkeerde kleur schakeldraad naar lamp E1', message: 'De draad van moedercontact P naar lamp L\' is nu niet zwart! Verwijder hem en vervang door een zwarte schakeldraad (T).' };
+          }
+
+          // 5. Twee zwarte wisseldraden tussen S1 {1,2} en S2 {1,2}
+          const w11 = findWireBetween(wires, 's1_1', 's2_1'), w22 = findWireBetween(wires, 's1_2', 's2_2');
+          const w12 = findWireBetween(wires, 's1_1', 's2_2'), w21 = findWireBetween(wires, 's1_2', 's2_1');
+          const pair = (w11 && w22) ? [w11, w22] : ((w12 && w21) ? [w12, w21] : null);
+          if (!pair) {
+            return { ok: false, title: 'Storing: wisseldraden tussen S1 en S2 kloppen niet', message: 'Zorg dat contacten 1 en 2 van S1 verbonden zijn met contacten 1 en 2 van S2 met twee zwarte wisseldraden (verwijder foutieve draad op P).' };
+          }
+          if (pair.some(w => w.color !== 'black')) {
+            return { ok: false, title: 'Storing: verkeerde draadkleur voor wisseldraden', message: 'Vervang de verkeerde kleur wisseldraad door zwart (schakeldraad T).' };
+          }
+
+          // Functionele hotelschakeling-check
+          const r11 = sim11.lampsLit.lamp, r12 = sim12.lampsLit.lamp, r21 = sim21.lampsLit.lamp, r22 = sim22.lampsLit.lamp;
+          if (!((r11 !== r12) && (r21 !== r22) && (r11 !== r21) && (r12 !== r22))) {
+            return { ok: false, title: 'Wisselschakeling schakelt niet goed vanaf S1 en S2', message: 'Controleer de wisseldraden en verwijder eventuele overbodige draden die de schakeling overbruggen.' };
+          }
+          if (wires.length > 8) {
+            return { ok: false, title: 'Nog overbodige draden aanwezig', message: 'Een wisselschakeling + geaarde WCD gebruikt precies 8 draden (2× blauw, 2× bruin, 3× zwart, 1× geel/groen). Verwijder overbodige draden.' };
+          }
+
+          return { ok: true, title: 'Alle 5 storingen opgelost — NEN 1010 Expert!', message: 'Fantastisch gedaan! Je hebt elke fout opgespoord en hersteld: de hotelschakeling én de geaarde WCD voldoen volledig aan NEN 1010.' };
+        }
+
+        return { ok: false, title: 'Onbekend level', message: 'Selecteer een geldig level.' };
+      }
+
+      /* ============================================================
+         6. SVG HELPERS & GEBOGEN DRAADPADEN
+      ============================================================ */
+      function el(tag, attrs = {}, parent = null) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+
+      function computeWirePath(x1, y1, x2, y2, wireIndex = 0) {
+        const dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy) || 1;
+        let cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+
+        if (Math.abs(dy) < 28) {
+          const sag = Math.min(34, Math.max(15, dist * 0.14));
+          const dir = y1 > 330 ? 1 : -1;
+          cy += dir * sag;
+        } else if (Math.abs(dx) < 30) {
+          const bend = Math.min(32, Math.max(15, dist * 0.14));
+          cx += (x1 > 450 ? bend : -bend);
+        } else {
+          const nx = -dy / dist, ny = dx / dist;
+          const mag = Math.min(46, Math.max(18, dist * 0.15));
+          const dir = ny >= 0 ? 1 : -1;
+          const jitter = ((wireIndex % 3) - 1) * 6;
+          cx += nx * mag * dir + jitter;
+          cy += ny * mag * dir + (Math.abs(ny) < 0.35 ? 12 : 0);
+        }
+        return `M ${x1} ${y1} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
+      }
+
+      function clientToSvgPoint(svg, clientX, clientY) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX; pt.y = clientY;
+        const ctm = svg.getScreenCTM();
+        return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+      }
+
+      /* ============================================================
+         7. DOM REFERENTIES & RENDERING
+      ============================================================ */
+      const dom = {
+        viewMenu: document.getElementById('view-menu'),
+        viewGame: document.getElementById('view-game'),
+        menuCardsGrid: document.getElementById('menu-cards-grid'),
+        menuProgressBar: document.getElementById('menu-progress-bar'),
+        menuProgressText: document.getElementById('menu-progress-text'),
+        navMenuBtn: document.getElementById('nav-menu-btn'),
+        prevLevelBtn: document.getElementById('prev-level-btn'),
+        nextLevelBtn: document.getElementById('next-level-btn'),
+        headerLevelSelect: document.getElementById('header-level-select'),
+        levelPill: document.getElementById('level-pill'),
+        levelTierPill: document.getElementById('level-tier-pill'),
+        levelTitle: document.getElementById('level-title'),
+        levelSubtitle: document.getElementById('level-subtitle'),
+        liveStatusPill: document.getElementById('live-status-pill'),
+        liveStatusDot: document.getElementById('live-status-dot'),
+        liveStatusText: document.getElementById('live-status-text'),
+        wireCountLabel: document.getElementById('wire-count-label'),
+        shortBanner: document.getElementById('short-circuit-banner'),
+        shortTitle: document.getElementById('short-circuit-title'),
+        shortDesc: document.getElementById('short-circuit-desc'),
+        inspectionBanner: document.getElementById('inspection-banner'),
+        inspectionIcon: document.getElementById('inspection-icon'),
+        inspectionTitle: document.getElementById('inspection-title'),
+        inspectionMessage: document.getElementById('inspection-message'),
+        inspectionActions: document.getElementById('inspection-actions'),
+        boardWrapper: document.getElementById('board-wrapper'),
+        svg: document.getElementById('circuit-svg'),
+        layerComponents: document.getElementById('layer-components'),
+        layerWires: document.getElementById('layer-wires'),
+        layerPreview: document.getElementById('layer-preview'),
+        layerTerminals: document.getElementById('layer-terminals'),
+        activeToolHint: document.getElementById('active-tool-hint'),
+        wireBtnPE: document.getElementById('wire-btn-pe'),
+        resetFaultBtn: document.getElementById('reset-fault-btn'),
+        undoBtn: document.getElementById('undo-btn'),
+        clearBtn: document.getElementById('clear-btn'),
+        checkBtn: document.getElementById('check-btn'),
+        soundToggleBtn: document.getElementById('sound-toggle-btn'),
+        soundIconOn: document.getElementById('sound-icon-on'),
+        soundIconOff: document.getElementById('sound-icon-off'),
+        embedModal: document.getElementById('embed-modal'),
+        embedLevelSelect: document.getElementById('embed-level-select'),
+        embedHeightSelect: document.getElementById('embed-height-select'),
+        embedCodeOutput: document.getElementById('embed-code-output'),
+        embedUrlPreview: document.getElementById('embed-url-preview'),
+        copyFeedback: document.getElementById('copy-feedback'),
+      };
+
+      function renderComponents(sim) {
+        dom.layerComponents.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const swState = state.switchStates[state.currentLevel];
+
+        /* ---------- 1. 230V GROEPENKAST ---------- */
+        const gbHeight = level.hasPE ? 186 : 158;
+        const gb = el('g', { filter: 'url(#card-shadow)' }, dom.layerComponents);
+        el('rect', {
+          x: 20, y: 18, width: 162, height: gbHeight, rx: 10,
+          fill: '#FFFFFF', stroke: sim.isShortCircuit ? '#ED1A3B' : '#CBD5E1',
+          'stroke-width': sim.isShortCircuit ? 2.5 : 1.5,
+        }, gb);
+        el('path', {
+          d: 'M 30 18 H 172 Q 182 18 182 28 V 48 H 20 V 28 Q 20 18 30 18 Z',
+          fill: sim.isShortCircuit ? '#ED1A3B' : '#1B1918',
+        }, gb);
+        el('text', { x: 31, y: 37, 'font-size': 10.5, 'font-weight': 700, 'letter-spacing': 0.7, fill: '#FFFFFF' }, gb).textContent = 'GROEPENKAST';
+        el('text', { x: 172, y: 37, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 700, fill: '#FCA5A5' }, gb).textContent = '230V~';
+
+        // Mini B16 automaat
+        el('rect', { x: 32, y: 60, width: 84, height: gbHeight - 54, rx: 6, fill: '#F8FAFC', stroke: '#CBD5E1', 'stroke-width': 1.2 }, gb);
+        el('text', { x: 74, y: 78, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 800, fill: '#334155' }, gb).textContent = 'B16 · 16A';
+        el('rect', {
+          x: 46, y: 86, width: 56, height: 22, rx: 4,
+          fill: sim.isShortCircuit ? '#FEE2E2' : '#DCFCE7',
+          stroke: sim.isShortCircuit ? '#ED1A3B' : '#16A34A', 'stroke-width': 1.2,
+        }, gb);
+        el('text', {
+          x: 74, y: 100.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800,
+          fill: sim.isShortCircuit ? '#B91C1C' : '#15803D',
+        }, gb).textContent = sim.isShortCircuit ? 'TRIP!' : 'I · AAN';
+        el('rect', { x: 50, y: sim.isShortCircuit ? 128 : 116, width: 48, height: 17, rx: 3, fill: sim.isShortCircuit ? '#ED1A3B' : '#1B1918' }, gb);
+        el('line', {
+          x1: 58, y1: sim.isShortCircuit ? 136.5 : 124.5,
+          x2: 90, y2: sim.isShortCircuit ? 136.5 : 124.5,
+          stroke: '#FFFFFF', 'stroke-opacity': 0.35, 'stroke-width': 2, 'stroke-linecap': 'round',
+        }, gb);
+
+        // Interne aanvoerlijntjes
+        el('line', { x1: 116, y1: level.terminals.supply_N.y, x2: 146, y2: level.terminals.supply_N.y, stroke: '#2563eb', 'stroke-width': 2.4, 'stroke-dasharray': '3 3', opacity: 0.5 }, gb);
+        el('line', { x1: 116, y1: level.terminals.supply_L.y, x2: 146, y2: level.terminals.supply_L.y, stroke: '#8B4513', 'stroke-width': 2.4, 'stroke-dasharray': '3 3', opacity: 0.5 }, gb);
+        if (level.hasPE) {
+          el('line', { x1: 116, y1: level.terminals.supply_PE.y, x2: 140, y2: level.terminals.supply_PE.y, stroke: '#16a34a', 'stroke-width': 2.4, 'stroke-dasharray': '3 3', opacity: 0.65 }, gb);
+        }
+
+        /* ---------- 2. WAGO-LASKLEMMEN (Level 6) ---------- */
+        for (const wg of level.wagos) {
+          const wgG = el('g', { filter: 'url(#card-shadow)' }, dom.layerComponents);
+          el('rect', {
+            x: wg.x, y: wg.y, width: wg.w, height: wg.h, rx: 8,
+            fill: '#FFFFFF', stroke: wg.color, 'stroke-width': 1.8,
+          }, wgG);
+          el('rect', { x: wg.x + 1, y: wg.y + 1, width: wg.w - 2, height: 18, rx: 7, fill: wg.color, opacity: 0.13 }, wgG);
+          el('text', { x: wg.x + wg.w / 2, y: wg.y + 13.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: wg.color }, wgG).textContent = wg.label;
+          // Interne koperstrip tussen poorten
+          const first = level.terminals[wg.ports[0]];
+          const last = level.terminals[wg.ports[wg.ports.length - 1]];
+          el('line', { x1: first.x, y1: first.y, x2: last.x, y2: last.y, stroke: '#D97706', 'stroke-width': 4, opacity: 0.55 }, wgG);
+        }
+
+        /* ---------- 3. IMPULSRELAIS K1 (Level 7) ---------- */
+        if (level.relay) {
+          const r = level.relay;
+          const latched = swState.k1 === 1;
+          const pulsing = Date.now() < state.coilFlashUntil;
+          const rG = el('g', { filter: 'url(#card-shadow)' }, dom.layerComponents);
+
+          el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, rx: 10, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5 }, rG);
+          el('path', { d: `M ${r.x + 10} ${r.y} H ${r.x + r.w - 10} Q ${r.x + r.w} ${r.y} ${r.x + r.w} ${r.y + 10} V ${r.y + 26} H ${r.x} V ${r.y + 10} Q ${r.x} ${r.y} ${r.x + 10} ${r.y} Z`, fill: '#1B1918' }, rG);
+          el('text', { x: r.x + 12, y: r.y + 17, 'font-size': 10.5, 'font-weight': 800, fill: '#FFFFFF', 'letter-spacing': 0.5 }, rG).textContent = r.label;
+
+          // Status badge
+          el('rect', { x: r.x + r.w - 64, y: r.y + 5, width: 54, height: 16, rx: 8, fill: latched ? '#16A34A' : '#475569' }, rG);
+          el('text', { x: r.x + r.w - 37, y: r.y + 16.5, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 800, fill: '#FFFFFF' }, rG).textContent = latched ? 'AAN (1)' : 'UIT (0)';
+
+          // Scheiding stuurstroom / hoofdstroom
+          el('line', { x1: r.x + 136, y1: r.y + 34, x2: r.x + 136, y2: r.y + r.h - 10, stroke: '#CBD5E1', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }, rG);
+          el('text', { x: r.x + 68, y: r.y + 42, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#64748B' }, rG).textContent = 'STUURSTROOM (SPOEL)';
+          el('text', { x: r.x + 206, y: r.y + 42, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#64748B' }, rG).textContent = 'HOOFDSTROOM (CONTACT)';
+
+          // Spoelsymbool tussen A1 en A2
+          const a1 = level.terminals.k1_A1, a2 = level.terminals.k1_A2;
+          el('rect', {
+            x: a1.x + 10, y: r.y + 54, width: a2.x - a1.x - 20, height: 26, rx: 3,
+            fill: pulsing ? '#FEF08A' : '#F8FAFC', stroke: pulsing ? '#EAB308' : '#475569', 'stroke-width': 1.8,
+          }, rG);
+          el('text', { x: (a1.x + a2.x) / 2, y: r.y + 71, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 800, fill: '#1B1918' }, rG).textContent = 'K1';
+          el('path', { d: `M ${a1.x} ${a1.y} V ${r.y + 67} H ${a1.x + 10}`, fill: 'none', stroke: '#475569', 'stroke-width': 1.8 }, rG);
+          el('path', { d: `M ${a2.x} ${a2.y} V ${r.y + 67} H ${a2.x - 10}`, fill: 'none', stroke: '#475569', 'stroke-width': 1.8 }, rG);
+
+          // Hoofdstroom maakcontact tussen 1 en 2
+          const c1 = level.terminals.k1_1, c2 = level.terminals.k1_2;
+          const pivotY = r.y + 74;
+          el('path', { d: `M ${c1.x} ${c1.y} V ${pivotY}`, fill: 'none', stroke: '#475569', 'stroke-width': 2.2 }, rG);
+          el('path', { d: `M ${c2.x} ${c2.y} V ${pivotY}`, fill: 'none', stroke: '#475569', 'stroke-width': 2.2 }, rG);
+          el('circle', { cx: c2.x, cy: pivotY, r: 4.5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2 }, rG);
+          // Rode latch-hendel
+          el('line', {
+            x1: c1.x, y1: pivotY,
+            x2: latched ? c2.x : c2.x - 8,
+            y2: latched ? pivotY : pivotY - 22,
+            stroke: '#ED1A3B', 'stroke-width': 4, 'stroke-linecap': 'round',
+          }, rG);
+          el('circle', { cx: c1.x, cy: pivotY, r: 5, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 1.8 }, rG);
+        }
+
+        /* ---------- 4. LAMP(EN) (E1, E2) ---------- */
+        for (const lamp of level.lamps) {
+          const isLit = Boolean(sim.lampsLit[lamp.id]);
+          const lampG = el('g', {}, dom.layerComponents);
+          const { cx, cy, boxX } = lamp;
+          const nTerm = level.terminals[lamp.nId];
+          const lTerm = level.terminals[lamp.lId];
+
+          const glowLayer = el('g', { class: 'lamp-glow-layer', opacity: isLit ? '1' : '0', 'pointer-events': 'none' }, lampG);
+          el('circle', { cx, cy, r: 70, fill: 'url(#lamp-glow-grad)' }, glowLayer);
+          for (let i = 0; i < 8; i++) {
+            const a = (i * 45 - 90) * (Math.PI / 180);
+            el('line', {
+              x1: (cx + Math.cos(a) * 35).toFixed(1), y1: (cy + Math.sin(a) * 35).toFixed(1),
+              x2: (cx + Math.cos(a) * 48).toFixed(1), y2: (cy + Math.sin(a) * 48).toFixed(1),
+              stroke: '#F59E0B', 'stroke-width': 2.3, 'stroke-linecap': 'round', opacity: 0.75,
+            }, glowLayer);
+          }
+
+          el('rect', { x: boxX, y: 112, width: 178, height: 56, rx: 8, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5, filter: 'url(#card-shadow)' }, lampG);
+          el('text', { x: cx + 44, y: 64, 'font-size': 12, 'font-weight': 800, fill: '#1B1918' }, lampG).textContent = lamp.label;
+          el('text', { x: cx + 44, y: 80, 'font-size': 10, 'font-weight': 700, fill: isLit ? '#D97706' : '#64748B' }, lampG).textContent = isLit ? '● 230V · BRANDT' : '○ UIT';
+
+          el('rect', { x: cx - 15, y: 102, width: 30, height: 16, rx: 3, fill: '#64748B', stroke: '#334155', 'stroke-width': 1.2 }, lampG);
+          el('line', { x1: cx - 13, y1: 107, x2: cx + 13, y2: 107, stroke: '#CBD5E1', 'stroke-width': 1.2 }, lampG);
+          el('line', { x1: cx - 13, y1: 112, x2: cx + 13, y2: 112, stroke: '#CBD5E1', 'stroke-width': 1.2 }, lampG);
+
+          el('circle', {
+            cx, cy, r: 28,
+            fill: isLit ? 'url(#lamp-bulb-on-grad)' : 'url(#lamp-bulb-off-grad)',
+            stroke: isLit ? '#EAB308' : '#94A3B8', 'stroke-width': isLit ? 2.2 : 1.6,
+            class: isLit ? 'lamp-bulb-glass lamp-on-filter' : 'lamp-bulb-glass',
+          }, lampG);
+          el('path', {
+            d: `M ${cx - 8} 102 L ${cx - 8} 83 Q ${cx - 4} 71 ${cx} 80 Q ${cx + 4} 71 ${cx + 8} 83 L ${cx + 8} 102`,
+            fill: 'none', stroke: isLit ? '#EA580C' : '#94A3B8', 'stroke-width': isLit ? 2.4 : 1.7, 'stroke-linecap': 'round',
+          }, lampG);
+
+          el('path', { d: `M ${cx - 9} 118 V ${nTerm.y} H ${nTerm.x}`, fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.8 }, lampG);
+          el('path', { d: `M ${cx + 9} 118 V ${lTerm.y} H ${lTerm.x}`, fill: 'none', stroke: '#94A3B8', 'stroke-width': 1.8 }, lampG);
+        }
+
+        /* ---------- 5. WCD MET RANDAARDE (Levels 4, 6, 8) ---------- */
+        for (const wcd of level.wcds) {
+          const st = sim.wcdsStatus[wcd.id] || { powered: false, earthed: false };
+          const wG = el('g', { filter: 'url(#card-shadow)' }, dom.layerComponents);
+
+          el('rect', { x: wcd.x, y: wcd.y, width: wcd.w, height: wcd.h, rx: 12, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5 }, wG);
+          el('path', {
+            d: `M ${wcd.x + 12} ${wcd.y} H ${wcd.x + wcd.w - 12} Q ${wcd.x + wcd.w} ${wcd.y} ${wcd.x + wcd.w} ${wcd.y + 12} V ${wcd.y + 30} H ${wcd.x} V ${wcd.y + 12} Q ${wcd.x} ${wcd.y} ${wcd.x + 12} ${wcd.y} Z`,
+            fill: '#F8FAFC',
+          }, wG);
+          el('line', { x1: wcd.x, y1: wcd.y + 30, x2: wcd.x + wcd.w, y2: wcd.y + 30, stroke: '#E2E8F0', 'stroke-width': 1 }, wG);
+          el('text', { x: wcd.x + 14, y: wcd.y + 20, 'font-size': 11, 'font-weight': 800, fill: '#1B1918' }, wG).textContent = wcd.label;
+
+          // Schuko wandcontactdoos illustratie
+          const scx = wcd.x + wcd.w / 2;
+          const scy = wcd.y + 114;
+          el('circle', { cx: scx, cy: scy, r: 30, fill: '#F8FAFC', stroke: '#94A3B8', 'stroke-width': 1.8 }, wG);
+          el('circle', { cx: scx, cy: scy, r: 23, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.2 }, wG);
+          // Stekker-gaten
+          el('circle', { cx: scx - 9, cy: scy, r: 4, fill: '#1B1918' }, wG);
+          el('circle', { cx: scx + 9, cy: scy, r: 4, fill: '#1B1918' }, wG);
+          // Randaarde-clips (boven & onder)
+          el('rect', { x: scx - 3, y: scy - 25, width: 6, height: 8, rx: 1.5, fill: st.earthed ? '#16A34A' : '#94A3B8' }, wG);
+          el('rect', { x: scx - 3, y: scy + 17, width: 6, height: 8, rx: 1.5, fill: st.earthed ? '#16A34A' : '#94A3B8' }, wG);
+
+          // Live status pil onderin WCD
+          let pillText = '○ SPANNINGSLOOS';
+          let pillBg = '#F1F5F9', pillBorder = '#CBD5E1', pillColor = '#64748B';
+          if (st.powered && st.earthed) {
+            pillText = '⚡ 230V · VEILIG GEAARD';
+            pillBg = '#DCFCE7'; pillBorder = '#16A34A'; pillColor = '#15803D';
+          } else if (st.powered && !st.earthed) {
+            pillText = '⚠ 230V · ONGEAARD!';
+            pillBg = '#FEF3C7'; pillBorder = '#D97706'; pillColor = '#B45309';
+          }
+          el('rect', { x: wcd.x + 22, y: wcd.y + wcd.h - 27, width: wcd.w - 44, height: 20, rx: 10, fill: pillBg, stroke: pillBorder, 'stroke-width': 1 }, wG);
+          el('text', { x: scx, y: wcd.y + wcd.h - 13.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: pillColor }, wG).textContent = pillText;
+        }
+
+        /* ---------- 6. INTERACTIEVE SCHAKELAARS & PULSDRUKKERS ---------- */
+        for (const sw of level.switches) {
+          const swG = el('g', { class: 'switch-interactive', filter: 'url(#card-shadow)' }, dom.layerComponents);
+
+          el('rect', { x: sw.x, y: sw.y, width: sw.w, height: sw.h, rx: 12, fill: '#FFFFFF', stroke: '#CBD5E1', 'stroke-width': 1.5, class: 'switch-housing-border' }, swG);
+          el('path', {
+            d: `M ${sw.x + 12} ${sw.y} H ${sw.x + sw.w - 12} Q ${sw.x + sw.w} ${sw.y} ${sw.x + sw.w} ${sw.y + 12} V ${sw.y + 30} H ${sw.x} V ${sw.y + 12} Q ${sw.x} ${sw.y} ${sw.x + 12} ${sw.y} Z`,
+            fill: '#F8FAFC',
+          }, swG);
+          el('line', { x1: sw.x, y1: sw.y + 30, x2: sw.x + sw.w, y2: sw.y + 30, stroke: '#E2E8F0', 'stroke-width': 1 }, swG);
+
+          const typeLabel = sw.type === 'single' ? 'ENKELPOLIG'
+            : sw.type === 'series' ? 'SERIE (DUBBEL)'
+            : sw.type === 'intermediate' ? 'KRUIS'
+            : sw.type === 'pushbutton' ? 'PULSDRUKKER'
+            : 'WISSEL';
+          el('text', { x: sw.x + 12, y: sw.y + 20, 'font-size': 11, 'font-weight': 800, fill: '#1B1918' }, swG).textContent = `${sw.label} · ${typeLabel}`;
+
+          if (sw.type === 'single') {
+            const val = swState[sw.id];
+            el('rect', { x: sw.x + sw.w - 60, y: sw.y + 6, width: 50, height: 18, rx: 9, fill: val === 1 ? '#DCFCE7' : '#F1F5F9' }, swG);
+            el('text', { x: sw.x + sw.w - 35, y: sw.y + 18.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: val === 1 ? '#15803D' : '#64748B' }, swG).textContent = val === 1 ? 'AAN' : 'UIT';
+
+            const p = level.terminals.s1_P, t1 = level.terminals.s1_1;
+            const px = p.x + 42, cx = t1.x - 42;
+            el('line', { x1: p.x, y1: p.y, x2: px, y2: p.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: cx, y1: t1.y, x2: t1.x, y2: t1.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('circle', { cx, cy: t1.y, r: 5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2.2 }, swG);
+            el('line', { x1: px, y1: p.y, x2: val === 1 ? cx : cx - 6, y2: val === 1 ? t1.y : t1.y - 30, stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, swG);
+            el('circle', { cx: px, cy: p.y, r: 6, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 2 }, swG);
+          } else if (sw.type === 'series') {
+            const aOn = swState.s1a === 1, bOn = swState.s1b === 1;
+            el('text', { x: sw.x + sw.w - 14, y: sw.y + 19, 'text-anchor': 'end', 'font-size': 9.5, 'font-weight': 800, fill: '#475569' }, swG).textContent = `1:${aOn ? 'AAN' : 'UIT'} · 2:${bOn ? 'AAN' : 'UIT'}`;
+
+            const p = level.terminals.s1_P, t1 = level.terminals.s1_1, t2 = level.terminals.s1_2;
+            const splitX = p.x + 46, pivotX = splitX + 26;
+            const c1X = t1.x - 46, c2X = t2.x - 46;
+
+            // Interne aftakking vanaf gemeenschappelijke P naar beide hendels
+            el('path', { d: `M ${p.x} ${p.y} H ${splitX} M ${pivotX} ${t1.y} H ${splitX} V ${t2.y} H ${pivotX}`, fill: 'none', stroke: '#475569', 'stroke-width': 2.8 }, swG);
+            el('line', { x1: c1X, y1: t1.y, x2: t1.x, y2: t1.y, stroke: '#475569', 'stroke-width': 2.8 }, swG);
+            el('line', { x1: c2X, y1: t2.y, x2: t2.x, y2: t2.y, stroke: '#475569', 'stroke-width': 2.8 }, swG);
+            el('circle', { cx: c1X, cy: t1.y, r: 4.5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2 }, swG);
+            el('circle', { cx: c2X, cy: t2.y, r: 4.5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2 }, swG);
+
+            // Hendel S1a (boven)
+            el('line', { x1: pivotX, y1: t1.y, x2: aOn ? c1X : c1X - 8, y2: aOn ? t1.y : t1.y - 22, stroke: '#ED1A3B', 'stroke-width': 4.2, 'stroke-linecap': 'round' }, swG);
+            el('circle', { cx: pivotX, cy: t1.y, r: 5.5, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 1.8 }, swG);
+
+            // Hendel S1b (onder)
+            el('line', { x1: pivotX, y1: t2.y, x2: bOn ? c2X : c2X - 8, y2: bOn ? t2.y : t2.y - 22, stroke: '#ED1A3B', 'stroke-width': 4.2, 'stroke-linecap': 'round' }, swG);
+            el('circle', { cx: pivotX, cy: t2.y, r: 5.5, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 1.8 }, swG);
+
+            // Twee losse klikknoppen onderin voor S1a en S1b
+            const btnA = el('g', { cursor: 'pointer' }, swG);
+            el('rect', { x: sw.x + 18, y: sw.y + sw.h - 30, width: 134, height: 22, rx: 11, fill: aOn ? '#DCFCE7' : '#F4F5F7', stroke: aOn ? '#16A34A' : '#CBD5E1', 'stroke-width': 1.2 }, btnA);
+            el('text', { x: sw.x + 85, y: sw.y + sw.h - 15.5, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: aOn ? '#15803D' : '#475569' }, btnA).textContent = `Knop 1 (${aOn ? 'AAN' : 'UIT'})`;
+            btnA.addEventListener('click', (e) => { if (state.drawing) return; e.stopPropagation(); toggleSwitch('s1a'); });
+
+            const btnB = el('g', { cursor: 'pointer' }, swG);
+            el('rect', { x: sw.x + 168, y: sw.y + sw.h - 30, width: 134, height: 22, rx: 11, fill: bOn ? '#DCFCE7' : '#F4F5F7', stroke: bOn ? '#16A34A' : '#CBD5E1', 'stroke-width': 1.2 }, btnB);
+            el('text', { x: sw.x + 235, y: sw.y + sw.h - 15.5, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: bOn ? '#15803D' : '#475569' }, btnB).textContent = `Knop 2 (${bOn ? 'AAN' : 'UIT'})`;
+            btnB.addEventListener('click', (e) => { if (state.drawing) return; e.stopPropagation(); toggleSwitch('s1b'); });
+          } else if (sw.type === 'changeover-left' || sw.type === 'changeover-right') {
+            const val = swState[sw.id];
+            el('rect', { x: sw.x + sw.w - 64, y: sw.y + 6, width: 54, height: 18, rx: 9, fill: '#FEF2F2' }, swG);
+            el('text', { x: sw.x + sw.w - 37, y: sw.y + 18.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: '#ED1A3B' }, swG).textContent = `STAND ${val}`;
+
+            const p = level.terminals[`${sw.id}_P`], t1 = level.terminals[`${sw.id}_1`], t2 = level.terminals[`${sw.id}_2`];
+            const isLeft = sw.type === 'changeover-left';
+            const px = isLeft ? p.x + 40 : p.x - 40;
+            const c1x = isLeft ? t1.x - 42 : t1.x + 42;
+            const c2x = isLeft ? t2.x - 42 : t2.x + 42;
+
+            el('line', { x1: p.x, y1: p.y, x2: px, y2: p.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: c1x, y1: t1.y, x2: t1.x, y2: t1.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: c2x, y1: t2.y, x2: t2.x, y2: t2.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('circle', { cx: c1x, cy: t1.y, r: 5, fill: val === 1 ? '#FEE2E2' : '#FFFFFF', stroke: val === 1 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+            el('circle', { cx: c2x, cy: t2.y, r: 5, fill: val === 2 ? '#FEE2E2' : '#FFFFFF', stroke: val === 2 ? '#ED1A3B' : '#475569', 'stroke-width': 2.2 }, swG);
+            el('line', { x1: px, y1: p.y, x2: val === 1 ? c1x : c2x, y2: val === 1 ? t1.y : t2.y, stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, swG);
+            el('circle', { cx: px, cy: p.y, r: 6, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 2 }, swG);
+          } else if (sw.type === 'intermediate') {
+            const val = swState[sw.id];
+            el('rect', { x: sw.x + sw.w - 76, y: sw.y + 6, width: 66, height: 18, rx: 9, fill: '#FEF2F2' }, swG);
+            el('text', { x: sw.x + sw.w - 43, y: sw.y + 18.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: '#ED1A3B' }, swG).textContent = val === 1 ? 'RECHT (=)' : 'KRUIS (×)';
+
+            const t1 = level.terminals.s2_1, t2 = level.terminals.s2_2, t3 = level.terminals.s2_3, t4 = level.terminals.s2_4;
+            const lx = t1.x + 36, rx = t3.x - 36;
+            el('line', { x1: t1.x, y1: t1.y, x2: lx, y2: t1.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: t2.x, y1: t2.y, x2: lx, y2: t2.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: rx, y1: t3.y, x2: t3.x, y2: t3.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: rx, y1: t4.y, x2: t4.x, y2: t4.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+
+            if (val === 1) {
+              // Parallel =
+              el('line', { x1: lx, y1: t1.y, x2: rx, y2: t3.y, stroke: '#ED1A3B', 'stroke-width': 4.4, 'stroke-linecap': 'round' }, swG);
+              el('line', { x1: lx, y1: t2.y, x2: rx, y2: t4.y, stroke: '#ED1A3B', 'stroke-width': 4.4, 'stroke-linecap': 'round' }, swG);
+            } else {
+              // Gekruist ×
+              el('line', { x1: lx, y1: t1.y, x2: rx, y2: t4.y, stroke: '#ED1A3B', 'stroke-width': 4.4, 'stroke-linecap': 'round' }, swG);
+              el('line', { x1: lx, y1: t2.y, x2: rx, y2: t3.y, stroke: '#ED1A3B', 'stroke-width': 4.4, 'stroke-linecap': 'round' }, swG);
+            }
+            for (const [cx, cy] of [[lx, t1.y], [lx, t2.y], [rx, t3.y], [rx, t4.y]]) {
+              el('circle', { cx, cy, r: 5, fill: '#ED1A3B', stroke: '#FFFFFF', 'stroke-width': 1.8 }, swG);
+            }
+          } else if (sw.type === 'pushbutton') {
+            const pressed = Boolean(swState[`${sw.id}Pressed`]);
+            el('rect', { x: sw.x + sw.w - 64, y: sw.y + 6, width: 54, height: 18, rx: 9, fill: pressed ? '#FEE2E2' : '#F1F5F9' }, swG);
+            el('text', { x: sw.x + sw.w - 37, y: sw.y + 18.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: pressed ? '#ED1A3B' : '#64748B' }, swG).textContent = pressed ? 'PULS!' : 'RUST';
+
+            const t1 = level.terminals[`${sw.id}_1`], t2 = level.terminals[`${sw.id}_2`];
+            const c1x = t1.x + 42, c2x = t2.x - 42;
+            const barY = pressed ? t1.y : t1.y - 20;
+            el('line', { x1: t1.x, y1: t1.y, x2: c1x, y2: t1.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('line', { x1: c2x, y1: t2.y, x2: t2.x, y2: t2.y, stroke: '#475569', 'stroke-width': 3 }, swG);
+            el('circle', { cx: c1x, cy: t1.y, r: 4.5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2 }, swG);
+            el('circle', { cx: c2x, cy: t2.y, r: 4.5, fill: '#FFFFFF', stroke: '#475569', 'stroke-width': 2 }, swG);
+            // Rode druk-brug + stamper
+            el('line', { x1: c1x - 4, y1: barY, x2: c2x + 4, y2: barY, stroke: '#ED1A3B', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, swG);
+            el('line', { x1: (c1x + c2x) / 2, y1: barY, x2: (c1x + c2x) / 2, y2: barY - 18, stroke: '#ED1A3B', 'stroke-width': 3 }, swG);
+            el('rect', { x: (c1x + c2x) / 2 - 14, y: barY - 24, width: 28, height: 8, rx: 3, fill: '#ED1A3B' }, swG);
+          }
+
+          if (sw.type !== 'series') {
+            el('rect', { x: sw.x + 24, y: sw.y + sw.h - 28, width: sw.w - 48, height: 20, rx: 10, fill: '#F4F5F7', stroke: '#E2E8F0', 'stroke-width': 1 }, swG);
+            el('text', { x: sw.x + sw.w / 2, y: sw.y + sw.h - 14.5, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: '#475569' }, swG).textContent = sw.type === 'pushbutton' ? 'Klik voor puls' : 'Klik om te schakelen';
+            swG.addEventListener('click', (evt) => {
+              if (state.drawing) return;
+              evt.stopPropagation();
+              if (sw.type === 'pushbutton') triggerPushbutton(sw.id);
+              else toggleSwitch(sw.id);
+            });
+          }
+        }
+      }
+
+      function renderWires() {
+        dom.layerWires.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const wires = state.wiresByLevel[state.currentLevel];
+
+        wires.forEach((w, idx) => {
+          const t1 = level.terminals[w.from], t2 = level.terminals[w.to];
+          if (!t1 || !t2) return;
+          const colorInfo = WIRE_COLORS[w.color] || WIRE_COLORS.black;
+          const d = computeWirePath(t1.x, t1.y, t2.x, t2.y, idx);
+
+          const g = el('g', { class: 'wire-group' }, dom.layerWires);
+          el('title', {}, g).textContent = `${colorInfo.name} (${colorInfo.role}) — Klik om te verwijderen`;
+          el('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 20, 'stroke-linecap': 'round' }, g);
+          el('path', { d, fill: 'none', stroke: '#ED1A3B', 'stroke-width': 11, 'stroke-linecap': 'round', class: 'wire-hover-halo' }, g);
+          el('path', { d, fill: 'none', stroke: 'rgba(27,25,24,0.2)', 'stroke-width': 6.4, 'stroke-linecap': 'round', transform: 'translate(0, 3)' }, g);
+          el('path', { d, fill: 'none', stroke: colorInfo.hex, 'stroke-width': 5.2, 'stroke-linecap': 'round', class: 'wire-main' }, g);
+
+          if (colorInfo.striped) {
+            el('path', { d, fill: 'none', stroke: colorInfo.striped, 'stroke-width': 5.2, 'stroke-dasharray': '9 9', 'stroke-linecap': 'butt', 'pointer-events': 'none' }, g);
+          }
+
+          el('path', { d, fill: 'none', stroke: 'rgba(255,255,255,0.26)', 'stroke-width': 1.3, 'stroke-linecap': 'round', transform: 'translate(0, -1)', 'pointer-events': 'none' }, g);
+
+          g.addEventListener('click', (evt) => {
+            if (state.drawing) return;
+            evt.stopPropagation();
+            removeWire(w.id);
+          });
+        });
+      }
+
+      function renderTerminals() {
+        dom.layerTerminals.innerHTML = '';
+        const level = LEVELS[state.currentLevel];
+        const wires = state.wiresByLevel[state.currentLevel];
+
+        for (const term of Object.values(level.terminals)) {
+          const isStart = state.drawing && state.drawing.fromId === term.id;
+          const connected = wires.some(w => w.from === term.id || w.to === term.id);
+
+          const g = el('g', { class: 'terminal-group', 'data-terminal-id': term.id }, dom.layerTerminals);
+          if (isStart) {
+            el('circle', { cx: term.x, cy: term.y, r: 12, fill: 'none', stroke: WIRE_COLORS[state.selectedColor].hex, 'stroke-width': 2.5, class: 'terminal-pulse-ring' }, g);
+          }
+          el('circle', { cx: term.x, cy: term.y, r: 20, fill: 'transparent' }, g);
+          el('circle', {
+            cx: term.x, cy: term.y, r: 10,
+            fill: '#FFFFFF', stroke: isStart ? WIRE_COLORS[state.selectedColor].hex : term.accent,
+            'stroke-width': isStart ? 3 : 2.3, class: 'terminal-ring',
+          }, g);
+          el('circle', { cx: term.x, cy: term.y, r: 5.2, fill: connected ? '#F59E0B' : '#CBD5E1', stroke: '#475569', 'stroke-width': 1 }, g);
+          el('line', { x1: term.x - 3.2, y1: term.y - 3.2, x2: term.x + 3.2, y2: term.y + 3.2, stroke: '#475569', 'stroke-width': 1.2 }, g);
+
+          if (term.label) {
+            let lx = term.x + 15, ly = term.y + 4, anchor = 'start';
+            if (term.labelPos === 'left') { lx = term.x - 15; anchor = 'end'; }
+            else if (term.labelPos === 'top') { lx = term.x; ly = term.y - 15; anchor = 'middle'; }
+            else if (term.labelPos === 'bottom') { lx = term.x; ly = term.y + 23; anchor = 'middle'; }
+
+            el('text', {
+              x: lx, y: ly, 'text-anchor': anchor, 'font-size': 11.5, 'font-weight': 800,
+              fill: term.accent === '#ED1A3B' ? '#ED1A3B' : term.accent === '#16a34a' ? '#15803d' : '#1B1918',
+              'pointer-events': 'none',
+            }, g).textContent = term.label;
+          }
+
+          g.addEventListener('pointerdown', (evt) => { evt.stopPropagation(); evt.preventDefault(); handleTerminalPointerDown(term.id); });
+          g.addEventListener('pointerup', (evt) => { evt.stopPropagation(); handleTerminalPointerUp(term.id); });
+        }
+      }
+
+      function renderPreviewLine() {
+        dom.layerPreview.innerHTML = '';
+        if (!state.drawing) return;
+        const startTerm = LEVELS[state.currentLevel].terminals[state.drawing.fromId];
+        if (!startTerm) return;
+        const colorInfo = WIRE_COLORS[state.selectedColor];
+        const d = computeWirePath(startTerm.x, startTerm.y, state.drawing.x, state.drawing.y, 0);
+
+        el('path', { d, fill: 'none', stroke: colorInfo.hex, 'stroke-width': 3.5, 'stroke-dasharray': '8 6', 'stroke-linecap': 'round', opacity: 0.85 }, dom.layerPreview);
+        el('circle', { cx: state.drawing.x, cy: state.drawing.y, r: 4.5, fill: colorInfo.hex, opacity: 0.85 }, dom.layerPreview);
+      }
+
+      function updateSimulationAndRender(triggerShakeOnNewShort = true) {
+        const levelId = state.currentLevel;
+        const wires = state.wiresByLevel[levelId];
+        const swState = state.switchStates[levelId];
+        const sim = simulateCircuit(levelId, wires, swState);
+
+        renderComponents(sim);
+        renderWires();
+        renderTerminals();
+        renderPreviewLine();
+
+        dom.wireCountLabel.textContent = `${wires.length} ${wires.length === 1 ? 'draad' : 'draden'}`;
+        dom.undoBtn.disabled = wires.length === 0;
+
+        if (sim.isShortCircuit) {
+          dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-red-100 text-[#ED1A3B] border border-red-300';
+          dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-[#ED1A3B] animate-ping';
+          dom.liveStatusText.textContent = sim.shortLPE ? 'AARDSLUITING!' : 'KORTSLUITING!';
+          dom.shortTitle.textContent = sim.shortLPE
+            ? 'AARDSLUITING GEDETECTEERD! Installatieautomaat / Aardlek uitgeschakeld.'
+            : 'KORTSLUITING GEDETECTEERD! Installatieautomaat (B16) uitgeschakeld.';
+          dom.shortDesc.textContent = sim.shortLPE
+            ? 'Fase (L) is rechtstreeks verbonden met aarde (PE). Verwijder de foutieve draad om de aardsluiting op te heffen.'
+            : 'Fase (L) en Nul (N) zijn rechtstreeks met elkaar verbonden zonder verbruiker ertussen. Klik op een draad om deze te verwijderen.';
+          dom.shortBanner.classList.remove('hidden');
+
+          if (triggerShakeOnNewShort && !state.wasShortCircuit) {
+            playTone('short');
+            dom.boardWrapper.classList.remove('animate-shake');
+            void dom.boardWrapper.offsetWidth;
+            dom.boardWrapper.classList.add('animate-shake');
+          }
+        } else {
+          dom.shortBanner.classList.add('hidden');
+          const litCount = Object.values(sim.lampsLit).filter(Boolean).length;
+          if (litCount > 0) {
+            dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300';
+            dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#F59E0B]';
+            dom.liveStatusText.textContent = litCount > 1 ? `${litCount} Lampen BRANDEN` : 'Lamp BRANDT';
+          } else {
+            dom.liveStatusPill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+            dom.liveStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+            dom.liveStatusText.textContent = 'Lamp UIT';
+          }
+        }
+
+        state.wasShortCircuit = sim.isShortCircuit;
+      }
+
+      /* ============================================================
+         8. BEDRADING, SCHAKELAARS & PULSDRUKKERS
+      ============================================================ */
+      function handleTerminalPointerDown(termId) {
+        const term = LEVELS[state.currentLevel].terminals[termId];
+        if (!term) return;
+        if (!state.drawing) {
+          state.drawing = { fromId: termId, x: term.x, y: term.y, moved: false };
+          renderTerminals(); renderPreviewLine();
+        } else if (state.drawing.fromId === termId) {
+          cancelDrawing();
+        } else {
+          addWire(state.drawing.fromId, termId, state.selectedColor);
+          cancelDrawing();
+        }
+      }
+
+      function handleTerminalPointerUp(termId) {
+        if (state.drawing && state.drawing.moved && state.drawing.fromId !== termId) {
+          addWire(state.drawing.fromId, termId, state.selectedColor);
+          cancelDrawing();
+        }
+      }
+
+      function cancelDrawing() {
+        if (!state.drawing) return;
+        state.drawing = null;
+        renderTerminals(); renderPreviewLine();
+      }
+
+      function addWire(fromId, toId, color) {
+        const wires = state.wiresByLevel[state.currentLevel];
+        const idx = wires.findIndex(w => (w.from === fromId && w.to === toId) || (w.from === toId && w.to === fromId));
+        if (idx !== -1) wires.splice(idx, 1);
+        wires.push({ id: `w_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, from: fromId, to: toId, color });
+        dom.inspectionBanner.classList.add('hidden');
+        playTone('wire');
+        updateSimulationAndRender(true);
+      }
+
+      function removeWire(wireId) {
+        const wires = state.wiresByLevel[state.currentLevel];
+        const idx = wires.findIndex(w => w.id === wireId);
+        if (idx === -1) return;
+        wires.splice(idx, 1);
+        dom.inspectionBanner.classList.add('hidden');
+        playTone('delete');
+        updateSimulationAndRender(true);
+      }
+
+      function undoLastWire() {
+        const wires = state.wiresByLevel[state.currentLevel];
+        if (!wires.length) return;
+        wires.pop();
+        cancelDrawing();
+        dom.inspectionBanner.classList.add('hidden');
+        playTone('delete');
+        updateSimulationAndRender(true);
+      }
+
+      function clearAllWires() {
+        state.wiresByLevel[state.currentLevel] = [];
+        cancelDrawing();
+        dom.inspectionBanner.classList.add('hidden');
+        playTone('delete');
+        updateSimulationAndRender(false);
+      }
+
+      function reloadFaultPreset() {
+        state.wiresByLevel[state.currentLevel] = cloneInitialWires(state.currentLevel);
+        state.switchStates[state.currentLevel] = cloneInitialSwitches(state.currentLevel);
+        cancelDrawing();
+        dom.inspectionBanner.classList.add('hidden');
+        playTone('wire');
+        updateSimulationAndRender(false);
+      }
+
+      function toggleSwitch(key) {
+        const lvl = state.currentLevel;
+        const sw = state.switchStates[lvl];
+        if (lvl === 1 || lvl === 3 || lvl === 4 || lvl === 6) {
+          sw[key] = sw[key] === 1 ? 0 : 1;
+        } else {
+          sw[key] = sw[key] === 1 ? 2 : 1;
+        }
+        playTone('switch');
+        updateSimulationAndRender(true);
+      }
+
+      function triggerPushbutton(btnId) {
+        const sw = state.switchStates[7];
+        const key = `${btnId}Pressed`;
+        sw[key] = true;
+        playTone('switch');
+
+        // Controleer live of indrukken een spoelpuls op K1 geeft (zonder kortsluiting)
+        const sim = simulateCircuit(7, state.wiresByLevel[7], sw);
+        if (sim.coilEnergized && !sim.isShortCircuit) {
+          sw.k1 = sw.k1 === 1 ? 0 : 1;
+          state.coilFlashUntil = Date.now() + 260;
+          setTimeout(() => playTone('relay'), 45);
+        }
+        updateSimulationAndRender(true);
+
+        setTimeout(() => {
+          sw[key] = false;
+          if (state.view === 'game' && state.currentLevel === 7) {
+            updateSimulationAndRender(false);
+          }
+        }, 260);
+      }
+
+      /* ============================================================
+         9. KEURING, MENU & NAVIGATIE
+      ============================================================ */
+      function runInspection() {
+        cancelDrawing();
+        const levelId = state.currentLevel;
+        const result = evaluateCircuit(levelId, state.wiresByLevel[levelId]);
+        dom.inspectionBanner.classList.remove('hidden');
+        dom.inspectionActions.innerHTML = '';
+
+        if (result.ok) {
+          playTone('success');
+          state.completedLevels[levelId] = true;
+          saveCompletedLevels();
+          renderMenuCards();
+          populateHeaderSelect();
+
+          dom.inspectionBanner.className = 'banner-enter rounded-lg px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm bg-emerald-50 border-emerald-200 border-l-4 border-l-emerald-600';
+          dom.inspectionIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm bg-emerald-600';
+          dom.inspectionIcon.textContent = '✓';
+          dom.inspectionTitle.className = 'font-bold text-sm text-emerald-950';
+          dom.inspectionTitle.textContent = result.title;
+          dom.inspectionMessage.className = 'text-xs sm:text-sm mt-0.5 leading-relaxed text-emerald-900';
+          dom.inspectionMessage.textContent = result.message;
+
+          if (!LOCKED_LEVEL && levelId < 8) {
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'px-3.5 py-2 rounded-lg bg-[#ED1A3B] hover:bg-[#c8102e] text-white text-xs font-bold transition-colors shadow-sm whitespace-nowrap';
+            nextBtn.textContent = `Door naar Level ${levelId + 1} →`;
+            nextBtn.addEventListener('click', () => openLevel(levelId + 1));
+            dom.inspectionActions.appendChild(nextBtn);
+          }
+        } else {
+          dom.inspectionBanner.className = 'banner-enter rounded-lg px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-sm bg-amber-50 border-amber-200 border-l-4 border-l-amber-500';
+          dom.inspectionIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white font-bold text-sm bg-amber-500';
+          dom.inspectionIcon.textContent = '!';
+          dom.inspectionTitle.className = 'font-bold text-sm text-amber-950';
+          dom.inspectionTitle.textContent = result.title;
+          dom.inspectionMessage.className = 'text-xs sm:text-sm mt-0.5 leading-relaxed text-amber-900';
+          dom.inspectionMessage.textContent = result.message;
+        }
+      }
+
+      function selectColor(colorKey) {
+        if (!WIRE_COLORS[colorKey]) return;
+        state.selectedColor = colorKey;
+        const info = WIRE_COLORS[colorKey];
+
+        document.querySelectorAll('.wire-color-btn').forEach(btn => {
+          const active = btn.dataset.color === colorKey;
+          btn.classList.toggle('border-[#ED1A3B]', active);
+          btn.classList.toggle('bg-red-50/50', active);
+          btn.classList.toggle('text-[#1B1918]', active);
+          btn.classList.toggle('shadow-sm', active);
+          btn.classList.toggle('border-slate-200', !active);
+          btn.classList.toggle('text-slate-600', !active);
+        });
+
+        dom.activeToolHint.textContent = `Actief: ${info.name} — ${info.role}`;
+        dom.activeToolHint.style.color = info.hex;
+        if (state.drawing) { renderTerminals(); renderPreviewLine(); }
+      }
+
+      function populateHeaderSelect() {
+        dom.headerLevelSelect.innerHTML = '';
+        for (const id of LEVEL_ORDER) {
+          const lvl = LEVELS[id];
+          const opt = document.createElement('option');
+          opt.value = String(id);
+          opt.textContent = `${state.completedLevels[id] ? '✓ ' : ''}Level ${id}: ${lvl.title}`;
+          dom.headerLevelSelect.appendChild(opt);
+        }
+        dom.headerLevelSelect.value = String(state.currentLevel);
+        dom.prevLevelBtn.disabled = state.view !== 'game' || state.currentLevel <= 1;
+        dom.nextLevelBtn.disabled = state.view !== 'game' || state.currentLevel >= 8;
+      }
+
+      function renderMenuCards() {
+        dom.menuCardsGrid.innerHTML = '';
+        const doneCount = LEVEL_ORDER.filter(id => state.completedLevels[id]).length;
+        dom.menuProgressBar.style.width = `${(doneCount / LEVEL_ORDER.length) * 100}%`;
+        dom.menuProgressText.textContent = `${doneCount} / ${LEVEL_ORDER.length} behaald`;
+
+        for (const id of LEVEL_ORDER) {
+          const lvl = LEVELS[id];
+          const done = state.completedLevels[id];
+          const card = document.createElement('article');
+          card.className = 'bg-white rounded-xl border border-slate-200/90 p-4 shadow-sm hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between';
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between gap-1.5 mb-2.5">
+                <span class="px-2 py-0.5 rounded text-[11px] font-extrabold bg-[#1B1918] text-white">LEVEL ${id}</span>
+                <span class="px-2 py-0.5 rounded text-[10.5px] font-bold border ${lvl.tierColor}">${lvl.tier}</span>
+              </div>
+              <h2 class="text-sm sm:text-base font-bold text-[#1B1918] leading-snug">${lvl.title}</h2>
+              <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">${lvl.shortDesc}</p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold ${done ? 'text-emerald-700' : 'text-slate-500'}">${done ? '✓ Goedgekeurd' : lvl.wireHint}</span>
+              <button type="button" data-open-level="${id}" class="px-3 py-1.5 rounded-lg ${id === 1 || done ? 'bg-[#ED1A3B] hover:bg-[#c8102e]' : 'bg-[#1B1918] hover:bg-[#332f2d]'} text-white text-xs font-bold transition-colors">
+                ${done ? 'Opnieuw' : 'Start →'}
+              </button>
+            </div>
+          `;
+          card.querySelector('button').addEventListener('click', () => openLevel(id));
+          dom.menuCardsGrid.appendChild(card);
+        }
+      }
+
+      function openMenu() {
+        if (LOCKED_LEVEL) return;
+        cancelDrawing();
+        state.view = 'menu';
+        dom.viewMenu.classList.remove('hidden');
+        dom.viewGame.classList.add('hidden');
+        dom.navMenuBtn.classList.add('bg-[#1B1918]', 'text-white', 'border-[#1B1918]');
+        dom.navMenuBtn.classList.remove('bg-[#F4F5F7]', 'text-[#1B1918]');
+        renderMenuCards();
+        populateHeaderSelect();
+      }
+
+      function openLevel(levelId) {
+        cancelDrawing();
+        dom.inspectionBanner.classList.add('hidden');
+        const id = LEVELS[levelId] ? Number(levelId) : 1;
+        state.view = 'game';
+        state.currentLevel = id;
+        state.wasShortCircuit = false;
+
+        const cfg = LEVELS[id];
+        dom.levelPill.textContent = `LEVEL ${id}`;
+        dom.levelTierPill.textContent = cfg.tier;
+        dom.levelTierPill.className = `px-2 py-0.5 rounded text-[11px] font-bold border ${cfg.tierColor}`;
+        dom.levelTitle.textContent = cfg.title;
+        dom.levelSubtitle.textContent = cfg.subtitle;
+
+        // Toon PE-knop alleen op levels met aarding
+        dom.wireBtnPE.classList.toggle('hidden', !cfg.hasPE);
+        dom.wireBtnPE.classList.toggle('inline-flex', cfg.hasPE);
+        if (!cfg.hasPE && state.selectedColor === 'pe') selectColor('brown');
+
+        // Toon "Herlaad storing" op Level 8
+        dom.resetFaultBtn.classList.toggle('hidden', !cfg.isTroubleshooting);
+        dom.resetFaultBtn.classList.toggle('inline-flex', Boolean(cfg.isTroubleshooting));
+
+        dom.navMenuBtn.classList.remove('bg-[#1B1918]', 'text-white', 'border-[#1B1918]');
+        dom.navMenuBtn.classList.add('bg-[#F4F5F7]', 'text-[#1B1918]');
+
+        dom.viewMenu.classList.add('hidden');
+        dom.viewGame.classList.remove('hidden');
+        populateHeaderSelect();
+        updateSimulationAndRender(false);
+      }
+
+      /* ============================================================
+         10. EMBED MODAL
+      ============================================================ */
+      function getBaseEmbedUrl() {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          return `${window.location.origin}${window.location.pathname}`;
+        }
+        return 'https://<gebruikersnaam>.github.io/<repository>/';
+      }
+
+      function updateEmbedModalOutput() {
+        const base = getBaseEmbedUrl();
+        const params = new URLSearchParams({ embed: 'true' });
+        if (!LOCKED_LEVEL && state.embedLevel !== 'menu') params.set('level', state.embedLevel);
+        const url = `${base}?${params.toString()}`;
+        const activeLvl = LOCKED_LEVEL ? String(LOCKED_LEVEL) : state.embedLevel;
+        const label = activeLvl === 'menu' ? 'Keuzemenu' : `Level ${activeLvl} - ${LEVELS[activeLvl].title}`;
+        dom.embedCodeOutput.value = `<iframe src="${url}" width="100%" height="${state.embedHeight}" style="border: 1px solid #e2e8f0; border-radius: 12px; background: #F4F5F7;" loading="lazy" allow="fullscreen" title="ROC van Amsterdam - ElektroSchakel Simulator (${label})"></iframe>`;
+        dom.embedUrlPreview.textContent = url;
+      }
+
+      function copyToClipboard(text) {
+        const showCopied = () => {
+          dom.copyFeedback.classList.remove('opacity-0');
+          clearTimeout(copyToClipboard._t);
+          copyToClipboard._t = setTimeout(() => dom.copyFeedback.classList.add('opacity-0'), 2200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(showCopied).catch(() => fallbackCopy(text, showCopied));
+        } else {
+          fallbackCopy(text, showCopied);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); cb(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      /* ============================================================
+         11. EVENT LISTENERS & INITIALISATIE
+      ============================================================ */
+      dom.svg.addEventListener('pointermove', (evt) => {
+        if (!state.drawing) return;
+        const pt = clientToSvgPoint(dom.svg, evt.clientX, evt.clientY);
+        const start = LEVELS[state.currentLevel].terminals[state.drawing.fromId];
+        if (start && Math.hypot(pt.x - start.x, pt.y - start.y) > 14) state.drawing.moved = true;
+        state.drawing.x = pt.x; state.drawing.y = pt.y;
+        renderPreviewLine();
+      });
+
+      dom.svg.addEventListener('pointerdown', () => { if (state.drawing) cancelDrawing(); });
+      window.addEventListener('pointerup', (evt) => {
+        if (state.drawing && state.drawing.moved && !(evt.target && evt.target.closest && evt.target.closest('.terminal-group'))) cancelDrawing();
+      });
+
+      window.addEventListener('keydown', (evt) => {
+        if (!dom.embedModal.classList.contains('hidden')) {
+          if (evt.key === 'Escape') dom.embedModal.classList.add('hidden');
+          return;
+        }
+        if (state.view !== 'game') return;
+        if (evt.key === 'Escape') cancelDrawing();
+        else if (evt.key === '1') selectColor('brown');
+        else if (evt.key === '2') selectColor('blue');
+        else if (evt.key === '3') selectColor('black');
+        else if (evt.key === '4' && LEVELS[state.currentLevel].hasPE) selectColor('pe');
+        else if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === 'z') { evt.preventDefault(); undoLastWire(); }
+      });
+
+      document.getElementById('brand-home-btn').addEventListener('click', openMenu);
+      dom.navMenuBtn.addEventListener('click', openMenu);
+      dom.headerLevelSelect.addEventListener('change', (e) => openLevel(Number(e.target.value)));
+      dom.prevLevelBtn.addEventListener('click', () => { if (state.currentLevel > 1) openLevel(state.currentLevel - 1); });
+      dom.nextLevelBtn.addEventListener('click', () => { if (state.currentLevel < 8) openLevel(state.currentLevel + 1); });
+
+      document.querySelectorAll('.wire-color-btn').forEach(btn => btn.addEventListener('click', () => selectColor(btn.dataset.color)));
+      dom.undoBtn.addEventListener('click', undoLastWire);
+      dom.clearBtn.addEventListener('click', clearAllWires);
+      dom.resetFaultBtn.addEventListener('click', reloadFaultPreset);
+      dom.checkBtn.addEventListener('click', runInspection);
+
+      dom.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        dom.soundIconOn.classList.toggle('hidden', !state.soundEnabled);
+        dom.soundIconOff.classList.toggle('hidden', state.soundEnabled);
+      });
+
+      document.getElementById('open-embed-btn').addEventListener('click', () => {
+        state.embedLevel = LOCKED_LEVEL ? String(LOCKED_LEVEL) : (state.view === 'game' ? String(state.currentLevel) : 'menu');
+        dom.embedLevelSelect.value = state.embedLevel;
+        dom.embedLevelSelect.disabled = Boolean(LOCKED_LEVEL);
+        updateEmbedModalOutput();
+        dom.embedModal.classList.remove('hidden');
+      });
+      document.getElementById('close-embed-btn').addEventListener('click', () => dom.embedModal.classList.add('hidden'));
+      document.getElementById('cancel-embed-btn').addEventListener('click', () => dom.embedModal.classList.add('hidden'));
+      dom.embedModal.addEventListener('click', (e) => { if (e.target === dom.embedModal) dom.embedModal.classList.add('hidden'); });
+      dom.embedLevelSelect.addEventListener('change', (e) => { state.embedLevel = e.target.value; updateEmbedModalOutput(); });
+      dom.embedHeightSelect.addEventListener('change', (e) => { state.embedHeight = e.target.value; updateEmbedModalOutput(); });
+      document.getElementById('copy-embed-btn').addEventListener('click', () => copyToClipboard(dom.embedCodeOutput.value));
+      document.getElementById('copy-url-btn').addEventListener('click', () => copyToClipboard(dom.embedUrlPreview.textContent));
+
+      function init() {
+        const params = new URLSearchParams(window.location.search);
+        let inIframe = false;
+        try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
+        if (inIframe || params.get('embed') === 'true') {
+          document.body.classList.add('embed-mode');
+        }
+
+        selectColor('brown');
+        renderMenuCards();
+        populateHeaderSelect();
+
+        if (LOCKED_LEVEL && LEVELS[LOCKED_LEVEL]) {
+          dom.navMenuBtn.classList.add('hidden');
+          const switcher = document.getElementById('header-level-switcher');
+          if (switcher) switcher.classList.add('hidden');
+          const brandSub = document.getElementById('brand-subtitle');
+          if (brandSub) brandSub.textContent = `Oefening ${LOCKED_LEVEL} · ${LEVELS[LOCKED_LEVEL].title}`;
+          const brandBtn = document.getElementById('brand-home-btn');
+          if (brandBtn) brandBtn.classList.add('cursor-default');
+          openLevel(LOCKED_LEVEL);
+          return;
+        }
+
+        const lvl = Number(params.get('level'));
+        if (LEVELS[lvl]) openLevel(lvl);
+        else openMenu();
+      }
+
+      window.__ElektroSim = { simulateCircuit, evaluateCircuit, LEVELS, LOCKED_LEVEL };
+      init();
+    })();
+  </script>
+</body>
+</html>
