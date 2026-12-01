@@ -1,12 +1,12 @@
-# ElektroSchakel Simulator — ROC van Amsterdam (NEN 1010)
+# MBO College Westpoort — Elektrogame (NEN 1010 & NEN 3140)
 
-Interactief en educatief HTML5-spel waarmee MBO-studenten Elektrotechniek (niveau 2 t/m 4) in **8 oplopende praktijklevels** lichtschakelingen, aarding, centraaldozen, impulsrelais en storingzoeken leren volgens **NEN 1010**.
+Interactieve praktijktrainingen voor MBO Elektrotechniek (MBO College Westpoort · ROC van Amsterdam), direct geschikt voor **GitHub Pages** en **Canvas ELO** (`<iframe>`).
 
-## Bestanden (Volledige simulator + losse Canvas-oefeningen)
+## Deel 1: ElektroSchakel Simulator (NEN 1010 · 8 Levels)
 
 | Bestand | Inhoud |
 | :--- | :--- |
-| `index.html` | Volledige simulator met keuzemenu, voortgangsbalk en alle 8 levels |
+| `index.html` | Volledige simulator met keuzemenu en alle 8 levels |
 | `level-1-enkelvoudige-schakeling.html` | **Oefening 1 (Basis):** Enkelvoudige schakeling |
 | `level-2-wisselschakeling.html` | **Oefening 2 (Basis+):** Wisselschakeling (hotelschakeling) |
 | `level-3-serieschakeling.html` | **Oefening 3 (Gemiddeld):** Serieschakeling (dubbele schakelaar, 2 lampen) |
@@ -16,8 +16,12 @@ Interactief en educatief HTML5-spel waarmee MBO-studenten Elektrotechniek (nivea
 | `level-7-impulsrelais.html` | **Oefening 7 (Niveau 3/4):** Pulsdrukkers (`P1`/`P2`) met impulsrelais (`K1`) |
 | `level-8-storingzoeken.html` | **Oefening 8 (Expert):** Storingzoeken (5 NEN 1010-fouten herstellen) |
 
-Elke losse `level-*.html` is volledig zelfstandig en vergrendeld op die ene oefening (zonder keuzemenu of level-switcher), zodat studenten in Canvas gefocust blijven op de toegewezen opdracht.
+## Deel 2: Meterkast Veiligheidstraining (NEN 3140 & NEN 1010 · 4 Modules)
 
-## ELO Embed-ondersteuning (Canvas, itslearning, Moodle)
-
-Alle bestanden werken zonder build-step direct op **GitHub Pages**. In een `<iframe>` of met `?embed=true` worden de footer en de Embed-knop automatisch verborgen.
+| Bestand | Inhoud |
+| :--- | :--- |
+| `meterkast-veiligheidstraining.html` | Volledige 4-in-1 veiligheidstraining met keuzemenu & voortgangsbalk |
+| `veiligheid-1-nen3140-stappenplan.html` | **Module 1 (NEN 3140):** De 5 Gouden Regels (uitschakelen, LOTO & 3-staps 2-polige Duspol) |
+| `veiligheid-2-gevaren-opsporen.html` | **Module 2 (Inspectie):** 6 verborgen veiligheidsgebreken in de meterkast opsporen |
+| `veiligheid-3-aardlek-overbelasting.html` | **Module 3 (Beveiliging):** 30mA aardlekschakelaars testen & B16-overbelasting (`P = U × I`) voorkomen |
+| `veiligheid-4-praktijkexamen.html` | **Module 4 (Examen):** 5 realistische praktijksituaties (min. 80% voor certificaat) |
